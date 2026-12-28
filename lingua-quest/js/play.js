@@ -424,7 +424,7 @@ function pick(it, k) {
     o.disabled = true;
     if (kk === it.answer) o.classList.add('good');
     else if (kk === k) o.classList.add('bad');
-    if (it.audioOptions) o.innerHTML = `<b>${o.textContent}</b> ${esc(it.options[kk])}`;
+    if (it.audioOptions && !R.cur.textMode) o.innerHTML = `<b>${o.textContent}</b> ${esc(it.options[kk])}`;
   });
   resolveItem(it, ok, it.options[k], it.options[it.answer], { chosen: k });
 }
