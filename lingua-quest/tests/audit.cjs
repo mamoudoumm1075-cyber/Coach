@@ -1,3 +1,4 @@
+/* Argument facultatif : chemin absolu du fichier autonome */
 /* Audit de robustesse dans Chromium (390 × 844) : sauvegarde abîmée, campagne complète des 6 chapitres,
    interruptions (sortie, chrono écoulé, rechargement), export puis import d’une sauvegarde.
    Lancer : python3 -m http.server 8765 (dans lingua-quest/), puis node tests/audit.cjs */
@@ -6,7 +7,7 @@ const fs = require('fs');
 const os = require('os');
 const path = require('path');
 
-const BASE = process.env.BASE || 'http://localhost:8765/';
+const BASE = process.argv[2] ? 'file://' + process.argv[2] : process.env.BASE || 'http://localhost:8765/';
 const problems = [];
 const check = (cond, msg) => { if (!cond) { problems.push(msg); console.log('ÉCHEC : ' + msg); } else console.log('ok : ' + msg); };
 

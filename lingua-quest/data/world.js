@@ -26,6 +26,29 @@ const answer = (id, diff, question, fr, model, checks, tags = []) => ({ id, type
 const order = (id, diff, prompt, words, ans, fr, explain, tags = []) => ({ id, type: 'order', skill: 'reflexes', diff, tags, prompt, words, answer: ans, fr, explain });
 const typed = (id, skill, diff, prompt, text, answers, explain, tags = []) => ({ id, type: 'type', skill, diff, tags, prompt, text, answer: answers, explain });
 
+/* Les métiers cités seuls sont des exemples courants. « I work as… » accepte aussi un intitulé libre. */
+const occupations = [
+  'student|pupil|apprentice|intern|trainee|teacher|professor|trainer|coach|researcher|scientist|translator|journalist',
+  'technician|engineer|mechanic|electrician|plumber|builder|carpenter|worker|architect|driver|pilot|courier|cleaner',
+  'manager|assistant|accountant|lawyer|salesperson|analyst|designer|developer|programmer|receptionist|consultant',
+  'entrepreneur|freelancer|business owner|clerk|secretary|marketer|salesman|saleswoman|sales rep|cashier',
+  'nurse|doctor|vet|pharmacist|dentist|psychologist|firefighter|soldier|officer|farmer|artist|musician|photographer',
+  'cook|chef|baker|waiter|waitress|barista|bartender|hairdresser',
+  'supervisor|foreman|surveyor|estimator|installer|fitter|welder|painter|roofer|director|owner|leader|operator|specialist|unemployed|retired|looking for'
+].join('|');
+/* Verbes courants partagés par les deux questions au futur. */
+const actions = [
+  'go|come|leave|return|stay|head|drive|travel|fly|ride|walk|run|swim|train|exercise|play|dance|work|rest|relax|sleep|shower',
+  'visit|meet|call|talk|speak|see|help|join|invite|hang|spend|enjoy|watch|listen|read|sing|paint|draw|write|send',
+  'cook|eat|drink|order|shop|buy|clean|wash|tidy|fix|repair|paint|install|move|build|study|learn|practi[cs]e|review|revise|prepare|attend|improve',
+  'have|be|do|make|get|bring|take|pick|put|start|finish|try|continue|catch|pack|look|focus|plan|explore|change|book|pay|check'
+].join('|');
+const futureAction = [/(?:\bgoing to|\bwill|'ll) (?:just |probably |also )?/.source + '(?:' + actions + ')\\b',
+  'Une action comme « work », « visit » ou « rest »'];
+const past = /\b(?:went|visited|watched|saw|played|had|ate|did|stayed|met|cooked|worked|studied|travelled|traveled|slept|rested|read|spent|took|ran|walked|drove|called|cleaned|relaxed|trained|shopped|helped|swam|bought|made|fixed|listened|finished|learned|learnt|rode|sang|practi[cs]ed|enjoyed|chilled|hung out|was|were)\b/.source;
+/* Demander un complément réel sans imposer une liste de villes, de pays ou d’employeurs. */
+const detail = /(?!(?:an?|the|my|our|to|in|at|for|from|on|and|but|with|please|too|very|today|tomorrow|usually|every|now|here|there|morning|evening|afternoon|night|weekends?)\b)[a-zà-öø-ÿ0-9][a-zà-öø-ÿ0-9'-]+/.source;
+
 /* ---------- Items propres au monde ---------- */
 export const WORLD_ITEMS = [
   /* Chapitre 1 */
@@ -37,13 +60,20 @@ export const WORLD_ITEMS = [
   typed('w1-t1', 'grammar', 1, 'Complète avec le verbe « wake up » (habitude, sujet she).', 'She ___ at 7 every day.', ['wakes up'], 'she → -s sur le verbe : wakes up.', ['present-simple']),
   repeat('w1-r1', 1, 'Hi, my name is Alex. Nice to meet you.', 'Salut, je m’appelle Alex. Enchanté.', ['ch1']),
   repeat('w1-r2', 1, 'I live in Halden City and I work in an office.', 'J’habite à Halden City et je travaille dans un bureau.', ['present-simple']),
-  answer('w1-a1', 1, 'What do you do?', 'Que fais-tu dans la vie ?', 'I work in a bank. / I’m a student.', [['\\b(i work|i\'m a|i am a|i study|i\'m an|i am an)\\b', 'Une phrase sur ton métier ou tes études']], ['present-simple']),
+  answer('w1-a1', 1, 'What do you do?', 'Que fais-tu dans la vie ?', 'I work in a bank. / I’m a student. / I’m an apprentice.', [
+    [/\bi (?:work|study)\b|\bi(?:'m| am) (?:an?|studying|working|unemployed|retired|looking for)\b/.source, 'Commence par « I work », « I study » ou « I’m… »'],
+    [/\b(?:work(?:ing)? (?:as|at|in|for|with|on|from)|study(?:ing)?(?: (?:at|in|for))?) (?:(?:an?|the|my) )?/.source + detail +
+      '|\\b(?:' + occupations + ')\\b', 'Précise ton métier, ton domaine ou tes études']
+  ], ['present-simple']),
   answer('w1-a2', 1, 'What do you usually do on weekends?', 'Que fais-tu généralement le week-end ?', 'I usually see my friends and I play football.', [['\\b(usually|often|sometimes|always)\\b', 'Un mot de fréquence'], ['\\bi\\s+\\w+', 'Une phrase avec « I »']], ['present-simple']),
   listen('w1-l1', 1, [['Nora', 'Where do you live?']], 'Quelle est la question de Nora ?', ['Où habites-tu ?', 'Où travailles-tu ?', 'Comment vas-tu ?'], 0, '« Where do you live? » = Où habites-tu ?', ['ch1']),
   /* Boss chapitre 1 : conversation simple */
   listen('b1-1', 1, [['Echo', 'Hello. What is your name?']], 'Quelle réponse est correcte ?', ['My name is Alex.', 'I am fine, thanks.', 'I live in Halden.'], 0, 'On demande ton nom : My name is…', ['ch1']),
   listen('b1-2', 1, [['Echo', 'And where do you live?']], 'Quelle réponse est correcte ?', ['I live near the station.', 'I am living tomorrow.', 'Yes, I do.'], 0, 'Where → un lieu : I live near…', ['present-simple']),
-  answer('b1-3', 1, 'What do you do?', 'Que fais-tu dans la vie ?', 'I work in a shop. / I’m a student.', [['\\b(i work|i\'m a|i am a|i study|i\'m an|i am an)\\b', 'Une phrase sur ton métier ou tes études']], ['present-simple']),
+  answer('b1-3', 1, 'Where do you work or study?', 'Où travailles-tu ou étudies-tu ?', 'I work in a shop. / I study at a university.', [
+    [/\bi (?:work|study)\b|\bi(?:'m| am) (?:working|studying|a student|an apprentice)\b/.source, 'Dis si tu travailles ou si tu étudies'],
+    [/\b(?:in|at|from|on|for) (?:(?:an?|the|my) )?/.source + detail, 'Indique un lieu ou un employeur, par exemple « at school »']
+  ], ['present-simple']),
   listen('b1-4', 2, [['Echo', 'Do you like your job?']], 'Quelle réponse est correcte ?', ['Yes, I do. It’s interesting.', 'Yes, I like.', 'Yes, I am.'], 0, 'Réponse courte au present simple : Yes, I do. « Yes, I like » est incomplet.', ['present-simple']),
   answer('b1-5', 2, 'What do you usually do in the evening?', 'Que fais-tu généralement le soir ?', 'I usually cook dinner and watch a series.', [['\\b(usually|often|sometimes|always)\\b', 'Un mot de fréquence'], ['\\bi\\s+\\w+', 'Une phrase avec « I »']], ['present-simple']),
   qcm('b1-6', 'reflexes', 2, 'Echo répète « Sorry? ». Il n’a pas compris. Que dis-tu ?', '', ['I said I work in an office.', 'I say you work.', 'Office I work.'], 0, 'Reformuler : « I said… » (j’ai dit…).', { tags: ['ch1'] }),
@@ -58,7 +88,10 @@ export const WORLD_ITEMS = [
   order('w2-o1', 1, 'Remets dans l’ordre.', ['how', 'much', 'is', 'this', 'jacket'], 'how much is this jacket', 'Combien coûte cette veste ?', 'How much is… ? = combien coûte… ?', ['ch2']),
   repeat('w2-r1', 1, 'Could I have a coffee, please?', 'Pourrais-je avoir un café, s’il vous plaît ?', ['ch2']),
   repeat('w2-r2', 1, 'Excuse me, how do I get to the station?', 'Excusez-moi, comment puis-je aller à la gare ?', ['ch2']),
-  answer('w2-a1', 2, 'What would you like to drink?', 'Que veux-tu boire ?', 'I would like a tea, please.', [['\\b(would like|\'d like|can i have|could i have)\\b', 'Une demande polie']], ['ch2']),
+  answer('w2-a1', 2, 'What would you like to drink?', 'Que veux-tu boire ?', 'I would like a tea, please. / Could I have some water?', [
+    [/\b(?:i(?: would|'d) like|(?:can|could|may) i (?:have|get)|i(?: will|'ll) have)\b/.source, 'Une commande polie comme « I’d like… »'],
+    [/\b(?:water|tea|coffee|juice|milk|lemonade|soda|cola|coke|chocolate|latte|cappuccino|espresso|smoothie|milkshake|mocha|drink|beer|wine|sprite|fanta|pepsi|perrier|matcha|americano|flat white|cocoa|fizz|tonic|ginger ale)\b/.source, 'Une boisson, par exemple « tea » ou « water »']
+  ], ['ch2']),
   answer('w2-a2', 2, 'You are lost. Ask someone how to go to the station.', 'Tu es perdu. Demande le chemin de la gare.', 'Excuse me, how do I get to the station, please?', [['\\b(how do i get|where is|could you tell me|can you tell me)\\b', 'Une question pour demander le chemin'], ['\\bstation\\b', 'Le mot station']], ['ch2']),
   listen('b2-1', 2, [['Merchant', 'Our shop opens at nine, but on Sundays we open at eleven.']], 'À quelle heure ouvre la boutique le dimanche ?', ['À 9 h.', 'À 11 h.', 'Elle est fermée.'], 1, '« on Sundays we open at eleven ».', ['ch2']),
   listen('b2-2', 2, [['Customer', 'I bought this yesterday, but it doesn’t work.'], ['Merchant', 'Do you have the receipt?'], ['Customer', 'Yes, here it is. Can I get a refund?']], 'Que veut la cliente ?', ['Un remboursement.', 'Une autre couleur.', 'Une réduction.'], 0, 'refund = remboursement.', ['ch2']),
@@ -80,15 +113,33 @@ export const WORLD_ITEMS = [
 
   /* Chapitre 4 */
   answer('w4-a1', 2, 'Have you ever travelled abroad? Tell me about it.', 'As-tu déjà voyagé à l’étranger ? Raconte.', 'Yes, I have. I went to Spain last year. It was great.', [['\\b(have|has|\'ve)\\b', 'Present perfect (expérience)'], ['\\b(went|was|visited|saw|stayed)\\b', 'Past simple pour les détails']], ['present-perfect']),
-  answer('w4-a2', 2, 'What are you going to do next weekend?', 'Que vas-tu faire le week-end prochain ?', 'I’m going to visit my parents.', [['going\\s+to', 'be going to']], ['future-going-to']),
+  answer('w4-a2', 2, 'What are you going to do next weekend?', 'Que vas-tu faire le week-end prochain ?', 'I’m going to visit my parents.', [
+    [/\b(?:i(?:'m| am)|we(?:'re| are)) (?:not )?going to\b/.source, '« I’m going to » ou « we’re going to »'],
+    futureAction
+  ], ['future-going-to']),
   listen('w4-l1', 2, [['Marcus', 'I’ve been to twelve countries, but I’ve never been to Japan. I’m going to go there next spring.']], 'Que dit Marcus sur le Japon ?', ['Il y est déjà allé.', 'Il n’y est jamais allé mais va y aller au printemps.', 'Il y habite.'], 1, 'never been = jamais allé · going to go = va y aller.', ['present-perfect']),
   repeat('w4-r1', 2, 'I have never been to Japan, but I would love to go.', 'Je ne suis jamais allé au Japon, mais j’adorerais y aller.', ['present-perfect']),
-  answer('b4-1', 2, 'Hi! I’m Marcus. Where are you from?', 'Salut, je suis Marcus. D’où viens-tu ?', 'I’m from France. I live in Lyon.', [['\\b(i\'m from|i am from|i come from)\\b', 'D’où tu viens']], ['ch4']),
-  answer('b4-2', 2, 'Have you ever been to London?', 'Es-tu déjà allé à Londres ?', 'No, I haven’t, but I’d like to go. / Yes, I have. I went there in 2019.', [['\\b(i have|i haven\'t|i\'ve|i have never|no i haven\'t|yes i have)\\b', 'Réponse au present perfect']], ['present-perfect']),
-  answer('b4-3', 2, 'What did you do last weekend?', 'Qu’as-tu fait le week-end dernier ?', 'I visited a friend and we watched a film.', [['\\b(went|visited|watched|saw|played|had|ate|did|stayed|met|cooked|worked)\\b', 'Un verbe au past simple']], ['past-simple']),
+  answer('b4-1', 2, 'Hi! I’m Marcus. Where are you from, and where do you live now?', 'Salut, je suis Marcus. D’où viens-tu et où habites-tu aujourd’hui ?', 'I’m from France. I live in Lyon.', [
+    [/\bi(?:'m| am) (?:french|\w+(?:ian|ean|ish|ese|can))\b|\bi(?:'m| am| come) (?:originally )?from (?:the )?/.source + detail, 'Ton origine avec « I’m from » ou « I come from »'],
+    [/\b(?:i (?:now |still )?live|and (?:now )?live|i(?:'m| am) (?:now )?(?:living|based)) (?:in|near|outside|at|on) (?:the )?/.source + detail, 'Ton lieu de vie avec « I live in » ou « I live near »']
+  ], ['ch4']),
+  answer('b4-2', 2, 'Have you ever been to London? Tell me about your visit or your plans.', 'Es-tu déjà allé à Londres ? Parle de ta visite ou de tes projets.', 'No, I haven’t, but I’d like to go. / Yes, I have. I went there in 2019.', [
+    [/\bi(?: have(?:n't)?|'ve)\b/.source, 'Une réponse au present perfect avec « I have », « I’ve » ou « I haven’t »'],
+    [/\b(?:been (?:to london|there|in london)|(?:visited|went to|saw|stayed in|loved|liked|enjoyed) (?:london|the city|big ben|it)|(?:went|stayed|lived|was) there|(?:like|love|want|hope|plan|planning|going) to (?:go|visit|travel|see)|(?:went|visited) (?:in \d{4}|last|once|twice))\b/.source, 'Ta visite à Londres ou ton envie d’y aller']
+  ], ['present-perfect']),
+  answer('b4-3', 2, 'What did you do last weekend?', 'Qu’as-tu fait le week-end dernier ?', 'I visited a friend and we watched a film.', [
+    [/\b(?:i|we) (?:just |also |mostly |finally |really |only )?/.source + past, 'Une action au passé avec « I » ou « we »'],
+    [/\b(?:saturday|sunday|weekend)\b|/.source + past + / (?:(?:an?|the|my|to|at|in|on|with|our) ){0,2}/.source + detail, 'Précise quand, où, avec qui ou ce que tu as fait']
+  ], ['past-simple']),
   answer('b4-4', 3, 'How long have you been learning English?', 'Depuis combien de temps apprends-tu l’anglais ?', 'I have been learning English for three years.', [['been\\s+learning|been\\s+studying', 'have been + -ing'], ['\\b(for|since)\\b', 'for ou since']], ['present-perfect-continuous']),
-  answer('b4-5', 2, 'What are you going to do after this conversation?', 'Que vas-tu faire après cette conversation ?', 'I’m going to have dinner.', [['going\\s+to|\\bwill\\b|\'ll', 'Une forme du futur']], ['future-going-to']),
-  answer('b4-6', 3, 'Why do you want to speak English?', 'Pourquoi veux-tu parler anglais ?', 'Because I want to travel and I need it for my job.', [['\\bbecause\\b', 'because (parce que)']], ['ch4']),
+  answer('b4-5', 2, 'What are you going to do after this conversation?', 'Que vas-tu faire après cette conversation ?', 'I’m going to have dinner. / I’ll go home.', [
+    [/\b(?:i|we)(?: will|'ll)\b|\b(?:i(?:'m| am)|we(?:'re| are)) going to\b/.source, 'Ton projet avec « going to » ou « will »'],
+    futureAction
+  ], ['future-going-to']),
+  answer('b4-6', 3, 'Why do you want to speak English?', 'Pourquoi veux-tu parler anglais ?', 'Because I want to travel and I need it for my job.', [
+    [/\bbecause\b/.source, 'Introduis ta raison avec « because »'],
+    [/\bbecause\b.*\b(?:travel|travelling|traveling|abroad|job|work|career|business|clients?|customers?|colleagues?|meetings?|school|study|studies|university|exam|toeic|learn|communicate|speak|talk|understand|meet|friends?|people|family|books?|movies?|films?|series|music|games?|videos?|read|watch|live|visit|fluent|fluently|confidence|confident|improve|future|important|useful|skills?|languages?|international|promot(?:ion|ed))\b/.source, 'Un objectif, par exemple voyager, comprendre un film ou discuter au travail']
+  ], ['ch4']),
 
   /* Chapitre 6 : boss final, combinaison des compétences */
   listen('b6-1', 2, [['Shadow Lord', 'You will never understand me. Nobody here has ever understood anyone.']], 'Que prétend le Seigneur des Ombres ?', ['Que personne ici n’a jamais compris personne.', 'Qu’il va t’aider.', 'Qu’il ne parle pas anglais.'], 0, 'has ever understood = a jamais compris (present perfect, expérience).', ['present-perfect']),

@@ -45,6 +45,7 @@ node tests/son.cjs [fichier-unique.html]   # bruitages, voix, dialogues, son blo
 node tests/robustesse.cjs                  # double appui, voix qui se superposent, serveur muet, son suspendu, veille, micro bloqué, deux onglets, import
 node tests/validation.cjs                  # micro refusé, micro du serveur (arrêt auto/manuel, pistes libérées), double validation, XP, fichier autonome sans réseau, mise à jour du cache
 node tests/micro-iphone.cjs                # micro : mots provisoires, réponse jamais « finale » (Safari), test du signal, exercice passé
+node tests/conversations.cjs [fichier.html]  # conversations guidées : clavier, micro, enregistrement local, souvenir
 node tests/perf.cjs                        # mesures CDP : 4G lente, changement d’écran, mémoire, nœuds, écouteurs (180 écrans + 15 quêtes)
 ```
 
@@ -59,11 +60,11 @@ Limites honnêtes de cette version :
 - Le micro utilise la transcription ElevenLabs (avec le serveur) ou la reconnaissance vocale du navigateur : les deux vérifient les mots compris, pas l’accent. Sans serveur, elle peut être indisponible dans l’appli installée sur iPhone ; l’oral passe alors en mode écrit.
 - Les réponses orales libres sont vérifiées sur des éléments précis (une structure, un mot clé), pas corrigées comme le ferait un professeur.
 - Le décodeur de phrases fonctionne sur les phrases du jeu annotées une par une, pas sur n’importe quelle phrase tapée.
-- Pas de score TOEIC estimé : seulement la réussite réelle par partie. Les tests blancs font 30 questions (un vrai TOEIC en fait 200 en 2 h). La partie 1 n’a encore que 3 photos (6 questions).
+- Pas de score TOEIC estimé : seulement la réussite réelle par partie. Les tests blancs font 30 questions (un vrai TOEIC en fait 200 en 2 h). La partie 1 propose 20 questions sur 16 photos.
 - Pas de compte ni de synchronisation en ligne.
 - Apparence du héros : choix parmi 5 illustrations (une par classe, plus « toi »), pas d’éditeur de visage. Les tenues cosmétiques n’ont pas encore d’illustration.
 - Les skins évolutifs sont des effets visuels (aura, lumière, glyphes, rayons) appliqués à l’illustration du héros, pas de nouvelles illustrations.
 - Sur iPhone, le mode silencieux coupe le son des pages web avant iOS 17 : il faut le désactiver. À partir d’iOS 17, l’appli demande à jouer le son malgré lui.
 - Testé dans Chromium seulement (téléphone, tablette, ordinateur émulés) : Safari sur iPhone et Firefox n’ont pas pu être testés ici.
 - Les jauges sont des indicateurs calculés sur tes résultats dans l’appli : ni score TOEIC, ni certification de niveau, ni évaluation de l’accent.
-- Le contenu est une base (184 mots dont 54 de ton métier, 50 verbes irréguliers, 90 questions TOEIC sur les 7 parties, 9 temps, une fiche prépositions) : il doit encore grossir pour tenir sur la durée.
+- Le contenu est une base (184 mots dont 54 de ton métier, 50 verbes irréguliers, 144 questions TOEIC sur les 7 parties, 9 temps, une fiche prépositions) : il doit encore grossir pour tenir sur la durée.

@@ -1,4 +1,5 @@
 /* Lingua Quest : état, sauvegarde, navigation et écrans. */
+import { conversationLink, conversationHTML, mountConversation } from './conversation.js';
 import { ctx } from './ctx.js';
 import * as L from './logic.js';
 import { esc, icon, heroMedal, heroPortrait, bar, toast, pl, gauge, watchSound } from './ui.js';
@@ -403,7 +404,8 @@ function tagLabel(t) {
 function tagLink(t) { return TENSE_BY_ID[t] ? `#/tense/${t}` : /^toeic/.test(t) ? '#/toeic' : t === 'metier' ? '#/metier' : '#/review'; }
 
 /* ---------- Écrans ---------- */
-const V = {};
+const V = { conversation: conversationHTML };
+let unmountConversation;
 
 V.welcome = () => `<section class="screen title-screen">
   <div class="scene" style="--img:url(img/titre.webp);--pos:50% 60%"></div>
@@ -416,6 +418,7 @@ V.welcome = () => `<section class="screen title-screen">
     ${lockSave ? `<div class="notice">Tes données enregistrées sont illisibles. Elles ont été mises de côté sans être effacées. Va dans Profil pour les exporter avant de recommencer.</div>` : ''}
     <p class="lead">Halden City, de nos jours. Chaque phrase d’anglais que tu comprends rallume une lumière. Prépare le TOEIC et apprends à parler, en jouant.</p>
     <button class="btn primary big glow" data-act="go" data-r="create">Commencer l’aventure</button>
+    <a class="btn ghost" href="#/conversation">Essayer une conversation</a>
     <label class="btn ghost file">J’ai une sauvegarde<input type="file" accept="application/json,.json" data-act="importFile" hidden></label>
     <p class="hint">Tes données restent dans ce téléphone. Aucun compte n’est nécessaire.</p>
   </div>
@@ -658,7 +661,8 @@ V.quests = () => {
 V.learn = () => {
   const due = L.srsDue(S()).length;
   const tile = (r, ic, t, d) => `<a class="card tile big" href="#/${r}">${icon(ic, 26)}<b>${t}</b><small>${d}</small></a>`;
-  return `<section class="page"><h1 class="display sm">Apprendre</h1><div class="grid2">
+  return `<section class="page"><h1 class="display sm">Apprendre</h1>
+    ${conversationLink()}<div class="grid2">
     ${tile('academy', 'learn', 'Académie des temps', '9 fiches complètes')}
     ${tile('review', 'repeat', 'Révisions', pl(due, 'élément dû', 'éléments dus'))}
     ${tile('oral', 'mic', 'Entraînement oral', 'Écouter, répéter, répondre')}
@@ -962,6 +966,7 @@ async function showInputTest(b) {
 V.oral = () => {
   const tts = ttsAvailable(), stt = sttAvailable();
   return `<section class="page"><h1 class="display sm">Entraînement oral</h1>
+    ${conversationLink()}
     ${talkHTML(S())}
     <section class="card"><h3>Sur cet appareil</h3>
       ${voiceStatusRows()}
@@ -1023,23 +1028,27 @@ V.profile = () => {
 
 /* ---------- Routeur ---------- */
 const NAV = [['home', 'home', 'Accueil'], ['world', 'map', 'Monde'], ['learn', 'learn', 'Apprendre'], ['codex', 'codex', 'Codex'], ['hero', 'user', 'Héros']];
-const FULL = ['welcome', 'create', 'home', 'world', 'chapter', 'hero'];
+const FULL = ['conversation', 'welcome', 'create', 'home', 'world', 'chapter', 'hero'];
 const NAV_OF = { chapter: 'world', quests: 'learn', academy: 'learn', tense: 'learn', skills: 'learn', stats: 'learn', toeic: 'learn', oral: 'learn', review: 'learn', carnet: 'learn', metier: 'learn', progres: 'learn', arene: 'learn', inventory: 'hero', appearance: 'hero', profile: 'hero', dialogues: 'home' };
 function parse() {
   const parts = location.hash.replace(/^#\/?/, '').split('/');
   return { name: parts[0] || '', arg: parts[1] };
 }
 function render() {
+  unmountConversation?.();
+  unmountConversation = null;
   const s = S();
   let { name, arg } = parse();
   if (name === 'daily') { location.replace('#/home'); setTimeout(runDaily, 0); return; }
-  if (!s.hero && !['welcome', 'create'].includes(name)) name = 'welcome';
+  if (!s.hero && !['welcome', 'create', 'conversation'].includes(name)) name = 'welcome';
   if (s.hero && (name === '' || name === 'welcome')) name = s.placement ? 'home' : 'placement';
   if (!V[name]) name = 'home';
   const app = document.getElementById('app');
   app.innerHTML = V[name](arg);
   app.classList.toggle('full', FULL.includes(name));
-  const showNav = s.hero && !['welcome', 'create'].includes(name);
+  const showNav = s.hero && !['welcome', 'create', 'conversation'].includes(name);
+  app.classList.toggle('has-talk', name === 'conversation');
+  if (name === 'conversation') unmountConversation = mountConversation(arg);
   const nav = document.getElementById('nav');
   nav.hidden = !showNav;
   const cur = NAV_OF[name] || name;

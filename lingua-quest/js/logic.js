@@ -126,6 +126,10 @@ export function sanitize(o) {
     best: cleanMap(ar.best, v => (Number.isFinite(v) ? v : null)),
     last: Array.isArray(ar.last) ? ar.last.filter(x => typeof x === 'string').slice(-40) : []
   };
+  if ('souvenirs' in o) {
+    s.souvenirs = {};
+    for (const id of ['cafe','gare','chantier']) if (o.souvenirs?.[id] === true) s.souvenirs[id] = true;
+  }
   const sk = isObj(o.skins) ? o.skins : {};
   const owned = ['recrue', ...(Array.isArray(sk.owned) ? sk.owned.filter(x => typeof x === 'string' && x !== 'recrue') : [])];
   s.skins = { owned: [...new Set(owned)], equipped: owned.includes(sk.equipped) ? sk.equipped : 'recrue' };

@@ -1,3 +1,4 @@
+/* Argument facultatif : chemin absolu du fichier autonome */
 /* Robustesse dans Chromium : double appui, appuis rapides sur « Écouter », serveur voix muet ou lent,
    son suspendu, appli mise en arrière-plan, micro qui ne s’arrête jamais, deux onglets, import d’une sauvegarde.
    La voix et le micro du navigateur sont simulés (avec une vraie file d’attente, comme dans Safari et Chrome).
@@ -7,7 +8,7 @@ const fs = require('fs');
 const os = require('os');
 const path = require('path');
 
-const BASE = process.env.BASE || 'http://localhost:8765/';
+const BASE = process.argv[2] ? 'file://' + process.argv[2] : process.env.BASE || 'http://localhost:8765/';
 const problems = [];
 const check = (cond, msg) => { if (!cond) { problems.push(msg); console.log('ÉCHEC : ' + msg); } else console.log('ok : ' + msg); };
 

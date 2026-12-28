@@ -326,7 +326,13 @@ function browserListen(task, lang, maxMs, onPhase) {
       if (lastText) onPhase('words', lastText);
       if (text && !guard) { ended = true; guard = setTimeout(() => finish(null, true), 1500); }
     };
-    rec.onerror = e => finish(e.error || 'error');
+    rec.onerror = e => {
+      // Certains moteurs coupent le flux après avoir fourni des mots provisoires.
+      // Laisser le joueur les valider, sauf s’il a annulé l’écoute.
+      if (lastText && !task.cancelled && ['no-speech','network','aborted'].includes(e.error)) {
+        ended = false; text = ''; finish();
+      } else finish(e.error || 'error');
+    };
     rec.onend = () => finish();
     timeout = setTimeout(task.finish, maxMs);
     try { rec.start(); } catch (e) { finish(micError(e).message); }
@@ -409,7 +415,13 @@ export function testInput(onLevel) {
   });
 }
 
-async function record(task, srv, maxMs, onPhase) {
+/* Essai volontaire sur cet appareil. Aucune transcription, aucun appel serveur. */
+export function canSample() { return canRecord(); }
+export function localSample(onPhase) {
+  return withMic(task => capture(task, 6000, onPhase, false));
+}
+
+async function capture(task, maxMs, onPhase, autoEnd) {
   let stream, rec, m, timer, guard;
   const chunks = [];
   try {
@@ -440,7 +452,7 @@ async function record(task, srv, maxMs, onPhase) {
           onPhase('level', Math.min(1, rms * 14));
           if (rms > 0.012) lastSound = now;
         }
-        if ((lastSound && now - lastSound > 2300) || now - start >= maxMs) task.finish();
+        if ((autoEnd && lastSound && now - lastSound > 2300) || now - start >= maxMs) task.finish();
       }, 100);
     });
   } finally {
@@ -454,6 +466,12 @@ async function record(task, srv, maxMs, onPhase) {
   /* Le volume seul ne doit pas faire rejeter une voix basse avant la transcription. */
   const blob = new Blob(chunks, { type: rec.mimeType || 'audio/webm' });
   if (!blob.size) throw new Error('no-speech');
+  return blob;
+}
+
+async function record(task, srv, maxMs, onPhase) {
+  const blob = await capture(task, maxMs, onPhase, true);
+  check(task);
   onPhase('transcription');
   const r = await call(srv, '/stt', { method: 'POST', headers: { 'Content-Type': blob.type.split(';')[0] }, body: blob }, 25000);
   const { text } = await r.json();
