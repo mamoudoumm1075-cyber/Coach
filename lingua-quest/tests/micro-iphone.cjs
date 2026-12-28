@@ -127,6 +127,47 @@ const BASE = process.env.BASE || 'http://localhost:8765/';
     assert.equal(sent.length,1);assert.equal(await attempts(),base+4);
     assert.deepEqual(errors,[]);
     console.log('ok · enregistrement simulé, second appui, transcription simulée, abandon sans envoi');
+    /* Pauses de l’élève : le moteur du téléphone coupe, l’appli rouvre l’écoute et recolle les morceaux. */
+    await p.evaluate(async()=>{(await import('./js/audio.js')).setVoiceServer('','');});
+    await p.goto(BASE+'#/conversation/cafe');
+    const ask = () => p.click('[data-talk="listen"]');
+    const piece = async (words,last) => {
+      await p.evaluate(()=>{window.before=mockRec;mockRec.onaudiostart();});
+      await say(words,last);
+      await p.evaluate(()=>mockRec.onend());
+    };
+    const reopened = () => p.waitForFunction(()=>mockRec!==window.before);
+    await ask();await piece('Can I have',true);await reopened();
+    assert.match(await p.innerText('#talk-status'),/Can I have … Continue/);
+    await piece('an apple juice',false);await reopened();
+    await p.evaluate(()=>{mockRec.onaudiostart();});await say('please',false);
+    assert.equal(await p.innerText('#talk-status'),'Can I have an apple juice please');
+    await ask();
+    await p.waitForFunction(()=>document.querySelector('#talk-answer').value==='Can I have an apple juice please');
+    /* Terminer pendant la réouverture, puis fin automatique sans nouvelle parole. */
+    await ask();await piece('A coffee please',true);await ask();
+    await p.waitForFunction(()=>document.querySelector('#talk-answer').value==='A coffee please');
+    await ask();await piece('A tea please',true);
+    await p.waitForFunction(()=>document.querySelector('#talk-answer').value==='A tea please');
+    /* Enregistrement pour le serveur : 5 s de silence au milieu, à voix douce, ne coupent rien. */
+    await p.evaluate(async()=>{
+      window.level=0.006;
+      AnalyserNode.prototype.getFloatTimeDomainData=function(a){a.fill(window.level);};
+      (await import('./js/audio.js')).setVoiceServer(location.origin,'fake');
+    });
+    const before = sent.length;
+    await ask();await p.waitForSelector('#talk-meter:visible');
+    await p.evaluate(()=>{window.level=0.0005;});await p.waitForTimeout(300);
+    await p.evaluate(()=>{window.level=0.006;});await p.waitForTimeout(500);
+    await p.evaluate(()=>{window.level=0.0005;});await p.waitForTimeout(5000);
+    assert.match(await p.innerText('#talk-status'),/Je n’entends plus rien/);
+    assert.equal(sent.length,before);
+    await p.evaluate(()=>{window.level=0.006;});
+    await p.waitForFunction(()=>/Prends ton temps/.test(document.querySelector('#talk-status').textContent));
+    await ask();
+    await p.waitForFunction(()=>document.querySelector('#talk-answer').value.startsWith('I usually'));
+    assert.equal(sent.length,before+1);
+    console.log('ok · pauses au milieu de la phrase : rien n’est coupé, avec ou sans serveur');
     /* Transcription refusée par ElevenLabs : vraie raison affichée, voix conservées, raison rappelée au second essai. */
     await p.goto(BASE+'#/conversation/cafe');
     const talk = () => p.click('[data-talk="listen"]');

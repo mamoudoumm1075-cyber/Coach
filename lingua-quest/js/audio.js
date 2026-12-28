@@ -265,7 +265,7 @@ function micError(e) {
   return new Error('mic-busy');
 }
 
-export function listen({ lang = 'en-US', maxMs = 15000, onPhase = () => {} } = {}) {
+export function listen({ lang = 'en-US', maxMs = 45000, onPhase = () => {}, enough = () => false } = {}) {
   const srv = micByServer() ? server : null;
   if (srv) sttReason = '';
   return withMic(async task => {
@@ -283,7 +283,7 @@ export function listen({ lang = 'en-US', maxMs = 15000, onPhase = () => {} } = {
         throw e;
       }
     }
-    try { return await browserListen(task, lang, maxMs, onPhase); }
+    try { return await browserListen(task, lang, maxMs, onPhase, enough); }
     catch (e) {
       /* Le micro du navigateur ne donne rien non plus : rappeler pourquoi le serveur a été mis de côté. */
       if (sttReason && ['no-start', 'no-speech', 'service-not-allowed', 'network', 'unavailable'].includes(e.message)) e.detail = sttReason;
@@ -292,64 +292,104 @@ export function listen({ lang = 'en-US', maxMs = 15000, onPhase = () => {} } = {
       await delay(300);
       check(task);
       setSession('auto');
-      return browserListen(task, lang, maxMs, onPhase);
+      return browserListen(task, lang, maxMs, onPhase, enough);
     }
   });
 }
 
-function browserListen(task, lang, maxMs, onPhase) {
+/* Le moteur du téléphone s’arrête à la première pause. Tant que le joueur n’a pas touché « Terminer »,
+   on rouvre l’écoute et on met les morceaux bout à bout. */
+const FIRST_WORDS = 15000, PAUSE = 3000;
+function browserListen(task, lang, maxMs, onPhase, enough) {
   return new Promise((resolve, reject) => {
     const R = window.SpeechRecognition || window.webkitSpeechRecognition;
     if (!R) return reject(new Error('unavailable'));
-    const rec = new R();
-    rec.lang = lang;
-    rec.interimResults = true;
-    rec.maxAlternatives = 1;
-    rec.continuous = false;
-    let done = false, started = false, ended = false, text = '', lastText = '', timeout, guard;
+    let rec, live = false, done = false, started = false, ended = false, sure = true;
+    let said = '', last = '', words = '', isFinal = false, timeout, guard, quiet, again;
+    const all = () => [said, words].filter(Boolean).join(' ');
+    const mute = () => { if (rec) rec.onresult = rec.onend = rec.onerror = rec.onstart = rec.onaudiostart = rec.onspeechstart = null; live = false; };
     function finish(reason, abort = false) {
       if (done) return;
       done = true;
-      clearTimeout(timeout);
-      clearTimeout(guard);
+      for (const t of [timeout, guard, quiet, again]) clearTimeout(t);
       task.abort = task.finish = null;
-      rec.onresult = rec.onend = rec.onerror = rec.onstart = rec.onaudiostart = rec.onspeechstart = null;
+      mute();
       if (abort) try { rec.abort(); } catch {}
+      if (words && !isFinal) sure = false;
+      const text = all();
       if (reason) reject(new Error(reason));
-      else if (text) resolve(text);
       /* Safari iOS peut ne jamais marquer un résultat « final » : si l’écoute a été terminée (2e appui, délai), les derniers mots comptent */
-      else if (lastText && ended) resolve(lastText);
-      else reject(Object.assign(new Error(lastText ? 'partial' : started ? 'no-speech' : 'no-start'), { heard: lastText }));
+      else if (text && (sure || ended)) resolve(text);
+      else reject(Object.assign(new Error(text ? 'partial' : started ? 'no-speech' : 'no-start'), { heard: text }));
+    }
+    /* Fin d’un morceau décidée par le moteur, pas par le joueur. */
+    function pause() {
+      if (done) return;
+      if (ended || !all() || (isFinal && enough(all()))) return finish();
+      mute();
+      clearTimeout(guard); guard = 0;
+      if (words) {
+        if (!isFinal) sure = false;
+        said = all(); last = words; words = ''; isFinal = false;
+        clearTimeout(quiet);
+        quiet = setTimeout(() => finish(null, true), PAUSE);
+      }
+      onPhase('pause', said);
+      clearTimeout(again);
+      again = setTimeout(open, 150);
     }
     task.abort = () => finish('aborted', true);
     task.finish = () => {
-      if (done || guard) return;
+      if (done || ended) return;
       ended = true;
       onPhase('transcription');
+      if (!live) return finish();
+      clearTimeout(guard);
       guard = setTimeout(() => finish(null, true), 2000);
       try { rec.stop(); } catch { finish(null, true); }
     };
-    rec.onstart = () => { if (!started) onPhase('ready'); };
-    rec.onaudiostart = () => { started = true; onPhase('listening'); };
-    rec.onspeechstart = () => { started = true; onPhase('voice'); };
-    rec.onresult = e => {
-      /* Une hypothèse remplace la précédente. Safari peut fournir une liste non itérable. */
-      const list = Array.from(e.results || []);
-      lastText = list.map(r => r[0]?.transcript || '').join(' ').trim();
-      text = list.every(r => r.isFinal !== false) ? lastText : '';
-      if (lastText) onPhase('words', lastText);
-      if (text && !guard) { ended = true; guard = setTimeout(() => finish(null, true), 1500); }
-    };
-    rec.onerror = e => {
-      // Certains moteurs coupent le flux après avoir fourni des mots provisoires.
-      // Laisser le joueur les valider, sauf s’il a annulé l’écoute.
-      if (lastText && !task.cancelled && ['no-speech','network','aborted'].includes(e.error)) {
-        ended = false; text = ''; finish();
-      } else finish(e.error || 'error');
-    };
-    rec.onend = () => finish();
-    timeout = setTimeout(task.finish, maxMs);
-    try { rec.start(); } catch (e) { finish(micError(e).message); }
+    function open() {
+      if (done) return;
+      rec = new R();
+      rec.lang = lang;
+      rec.interimResults = true;
+      rec.maxAlternatives = 1;
+      rec.continuous = false;
+      rec.onstart = () => { if (!started) onPhase('ready'); };
+      rec.onaudiostart = () => { started = true; if (!said) onPhase('listening'); };
+      rec.onspeechstart = () => { started = true; if (!said) onPhase('voice'); };
+      rec.onresult = e => {
+        /* Une hypothèse remplace la précédente. Safari peut fournir une liste non itérable. */
+        const list = Array.from(e.results || []);
+        words = list.map(r => r[0]?.transcript || '').join(' ').trim();
+        /* Même morceau redonné après la réouverture : une répétition, pas la suite de la phrase. */
+        if (said && words.toLowerCase() === last.toLowerCase()) { words = ''; return; }
+        /* Un morceau confirmé suffit : la suite, même provisoire, vient de la même phrase. */
+        isFinal = isFinal || list.some(r => r.isFinal !== false && r[0]?.transcript?.trim());
+        if (words) {
+          onPhase('words', all());
+          clearTimeout(quiet);
+          quiet = setTimeout(() => finish(null, true), PAUSE + 1000);
+        }
+        if (ended) return;
+        clearTimeout(guard); guard = 0;
+        /* Tout est confirmé mais le moteur ne se ferme pas. S’il reste du provisoire, le joueur parle encore. */
+        if (words && list.every(r => r.isFinal !== false)) guard = setTimeout(() => { try { rec.abort(); } catch {} pause(); }, 1500);
+      };
+      rec.onerror = e => {
+        // Certains moteurs coupent le flux après avoir fourni des mots provisoires.
+        // Laisser le joueur les valider, sauf s’il a annulé l’écoute.
+        if (!all() || task.cancelled) finish(e.error || 'error');
+        else if (e.error === 'no-speech') pause();
+        else finish();
+      };
+      rec.onend = pause;
+      live = true;
+      try { rec.start(); } catch (e) { all() ? finish() : finish(micError(e).message); }
+    }
+    timeout = setTimeout(() => task.finish?.(), maxMs);
+    quiet = setTimeout(() => task.finish?.(), FIRST_WORDS);
+    open();
   });
 }
 
@@ -435,13 +475,12 @@ export function localSample(onPhase) {
   return withMic(task => capture(task, 6000, onPhase, false));
 }
 
+const SILENCE = 7000;
 async function capture(task, maxMs, onPhase, autoEnd) {
-  let stream, rec, m, timer, guard;
+  let stream, rec, m, timer, guard, closed = false;
   const chunks = [];
   try {
     stream = await openStream(task);
-    check(task);
-    m = await meter(stream);
     check(task);
     try { rec = new MediaRecorder(stream); } catch { throw new Error('unavailable'); }
     await new Promise((resolve, reject) => {
@@ -457,19 +496,30 @@ async function capture(task, maxMs, onPhase, autoEnd) {
       rec.onstart = () => onPhase('record');
       try { rec.start(250); } catch { return reject(new Error('mic-busy')); }
       const start = Date.now();
-      let lastSound = 0;
+      /* La mesure du volume arrive après : attendre ferait perdre le premier mot. */
+      meter(stream).then(x => { if (closed) x?.close(); else m = x; });
+      let lastSound = 0, noise = 1, waiting = false;
       timer = setInterval(() => {
         if (guard) return;
         const now = Date.now();
         if (m) {
           const rms = m.read();
           onPhase('level', Math.min(1, rms * 14));
-          if (rms > 0.012) lastSound = now;
+          /* Seuil relatif au bruit de la pièce : une voix douce n’est pas un silence. */
+          noise = Math.min(rms, noise * 1.01);
+          if (rms > Math.max(0.003, Math.min(0.02, noise * 2.2))) lastSound = now;
         }
-        if ((autoEnd && lastSound && now - lastSound > 2300) || now - start >= maxMs) task.finish();
+        if (now - start >= maxMs) return task.finish();
+        if (!autoEnd || !m) return;
+        /* Arrêt automatique seulement après un long silence, annoncé avant. */
+        const left = (lastSound ? lastSound + SILENCE : start + 20000) - now;
+        if (left <= 0) return task.finish();
+        if (left < 3000 && !waiting) { waiting = true; onPhase('silence'); }
+        else if (left > 3000 && waiting) { waiting = false; onPhase('record'); }
       }, 100);
     });
   } finally {
+    closed = true;
     clearInterval(timer); clearTimeout(guard);
     task.abort = task.finish = null;
     if (rec && rec.state !== 'inactive') try { rec.stop(); } catch {}
@@ -487,7 +537,7 @@ async function record(task, srv, maxMs, onPhase) {
   const blob = await capture(task, maxMs, onPhase, true);
   check(task);
   onPhase('transcription');
-  const r = await call(srv, '/stt', { method: 'POST', headers: { 'Content-Type': blob.type.split(';')[0] }, body: blob }, 25000);
+  const r = await call(srv, '/stt', { method: 'POST', headers: { 'Content-Type': blob.type.split(';')[0] }, body: blob }, 40000);
   const { text } = await r.json();
   check(task);
   if (!text?.trim()) throw new Error('no-speech');
