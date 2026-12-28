@@ -192,10 +192,10 @@ export function mountConversation(id) {
         return;
       }
       control(mode).disabled=['opening','transcription'].includes(phase);
-      if(phase==='words'||phase==='transcription') clearTimeout(quietTimer);
+      if(['words','pause','transcription'].includes(phase)) clearTimeout(quietTimer);
       const text={ready:'Dis ta phrase en anglais.',listening:'Micro ouvert. Parle puis touche Terminer.',voice:'Voix détectée…',
-        record:local?'Parle pendant six secondes, puis réécoute-toi.':'Parle puis touche Terminer.',transcription:'Transcription en cours…'};
-      message(phase==='words'?value:text[phase]||'Ouverture du micro…');
+        record:local?'Parle pendant six secondes, puis réécoute-toi.':'Prends ton temps. Touche Terminer quand tu as fini.',silence:'Je n’entends plus rien. Continue, ou touche Terminer.',transcription:'Transcription en cours…'};
+      message(phase==='words'?value:phase==='pause'?value+' … Continue, ou touche Terminer.':text[phase]||'Ouverture du micro…');
     };
     listening=true; busy(mode);
     message('Ouverture du micro…');
@@ -212,7 +212,7 @@ export function mountConversation(id) {
         message('Réécoute-toi, puis dicte ou écris ta réponse. Cet essai reste ici.');
         player.scrollIntoView({block:'nearest'});
       } else {
-        const text=await listen({lang:'en-US',maxMs:12000,onPhase});
+        const text=await listen({lang:'en-US',onPhase});
         if(token!==generation) return;
         input.value=pronunciation=text.slice(0,240);
         message('Vérifie les mots, puis envoie ta réponse.');

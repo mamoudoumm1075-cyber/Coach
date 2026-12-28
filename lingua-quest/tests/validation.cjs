@@ -104,7 +104,7 @@ const answered = page => page.locator('#play [data-act="continue"], #play [data-
   check(/appuie de nouveau/.test(await page.textContent('#micState')), 'micro serveur : consigne « appuie de nouveau quand tu as fini »');
   await page.waitForSelector('#play [data-act="continue"], #play [data-act="endNow"]', { timeout: 12000 }).catch(() => {});
   const secs = ((Date.now() - t0) / 1000).toFixed(1);
-  check(await answered(page) > 0, 'micro serveur : arrêt automatique après 2,3 s de silence, puis transcription (' + secs + ' s)');
+  check(await answered(page) > 0, 'micro serveur : arrêt automatique après 7 s de silence, puis transcription (' + secs + ' s)');
   check((await V()).stopped >= 1, 'micro serveur : la piste du micro est libérée (' + (await V()).stopped + ' piste arrêtée)');
   await page.click('#play [data-act="continue"], #play [data-act="endNow"]');
 

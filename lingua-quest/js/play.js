@@ -536,7 +536,7 @@ async function doMic(it, btn) {
   const display = (phase, value) => {
     if (gone()) return;
     if (phase === 'level') { meter.hidden = false; meter.value = value; return; }
-    const colors = ['listening', 'voice', 'words', 'record'];
+    const colors = ['listening', 'voice', 'words', 'record', 'pause', 'silence'];
     btn.classList.toggle('rec', colors.includes(phase));
     const busy = ['opening', 'transcription'].includes(phase);
     btn.disabled = busy;
@@ -546,7 +546,9 @@ async function doMic(it, btn) {
       ready: 'Service démarré. Dis ta phrase en anglais.',
       listening: 'Micro ouvert. Parle en anglais.',
       voice: 'Voix détectée…',
-      record: 'J’écoute… parle, puis appuie de nouveau quand tu as fini.',
+      record: 'J’écoute… prends ton temps, puis appuie de nouveau quand tu as fini.',
+      silence: 'Je n’entends plus rien. Continue, ou appuie pour terminer.',
+      pause: value + ' … Continue, ou appuie pour terminer.',
       transcription: 'Transcription en cours…'
     };
     st.textContent = phase === 'words' ? value : messages[phase];
@@ -556,7 +558,9 @@ async function doMic(it, btn) {
   cur.heard = '';
   display('opening');
   try {
-    const text = await listen({ lang: 'en-US', onPhase: display });
+    const text = await listen({ lang: 'en-US', onPhase: display,
+      /* phrase à répéter entièrement retrouvée : inutile d’attendre la suite */
+      enough: heard => it.mode === 'repeat' && wordMatch(heard, it.target).ratio === 1 });
     if (gone()) return;
     st.textContent = '';
     evaluateSpeech(it, text, false);
