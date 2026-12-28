@@ -1,6 +1,6 @@
 /* Conversation libre dans un scénario guidé. Seuls les souvenirs gagnés sont conservés.
    Une phrase reconnue est proposée au joueur avant tout envoi au personnage. */
-import { PLACES, turn, respond } from '../data/conversations.js';
+import { PLACES, turn, respond, TERMS } from '../data/conversations.js';
 import { ctx } from './ctx.js';
 import { esc, icon } from './ui.js';
 import { listen, finishListening, stopListening, sttAvailable, micByServer, speak, stopSpeaking,
@@ -212,10 +212,10 @@ export function mountConversation(id) {
         message('Réécoute-toi, puis dicte ou écris ta réponse. Cet essai reste ici.');
         player.scrollIntoView({block:'nearest'});
       } else {
-        const text=await listen({lang:'en-US',onPhase});
+        const text=await listen({lang:'en-US',onPhase,terms:TERMS[id]});
         if(token!==generation) return;
         input.value=pronunciation=text.slice(0,240);
-        message('Vérifie les mots, puis envoie ta réponse.');
+        message('Vérifie les mots, puis envoie. Un mot est faux ? Corrige-le ou touche Parler.');
       }
     } catch(e) {
       if(token!==generation) return;

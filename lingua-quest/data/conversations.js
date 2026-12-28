@@ -319,3 +319,12 @@ export function respond(id, facts, raw) {
   else if (s.split(' ').length<=2) advice='Ta réponse courte fonctionne. Entraîne-toi aussi avec la phrase complète.';
   return {facts:next,model,advice,text};
 }
+
+/* Vocabulaire de chaque scène, toutes réponses possibles confondues : aide la transcription sans souffler la bonne. */
+export const TERMS = {
+  cafe: [...drinks, 'small', 'medium', 'large', 'for here', 'to go', 'take away', 'cash', 'card', 'contactless', 'Can I have', 'Could I have', 'I’d like', 'please', 'Leo'],
+  gare: ['London', 'Oxford', 'Brighton', 'single', 'return', 'ticket', 'nine', 'eleven', 'earlier', 'later', 'train', 'platform', 'how much', 'price', 'Marcus'],
+  chantier: ['fan', 'vent', 'duct', 'filter', 'ventilation', 'airflow', 'noisy', 'noise', 'blocked', 'not working', 'broken', 'weak', 'kitchen', 'bathroom', 'toilet', 'bedroom', 'living room', 'office', 'yesterday', 'this morning', 'for two days', 'since Monday', 'a few days', 'last week', 'morning', 'afternoon', 'Nora'],
+  fournisseur: ['air filters', 'vents', 'quote', 'six', 'twelve', 'twenty-four', 'a dozen', 'deliver', 'delivery', 'Thursday', 'Friday', 'email', 'call me back', 'Priya'],
+  reunion: ['ducts', 'ductwork', 'fans', 'on schedule', 'on time', 'running late', 'behind schedule', 'delay', 'keys', 'access', 'delivery', 'confirm', 'I’ll take care of it', 'site manager', 'foreman', 'Nora']
+};
