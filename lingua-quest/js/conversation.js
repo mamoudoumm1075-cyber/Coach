@@ -4,7 +4,7 @@ import { PLACES, turn, respond } from '../data/conversations.js';
 import { ctx } from './ctx.js';
 import { esc, icon } from './ui.js';
 import { listen, finishListening, stopListening, sttAvailable, micByServer, speak, stopSpeaking,
-  ttsAvailable, localSample, canSample, STT_ERRORS } from './audio.js';
+  ttsAvailable, localSample, canSample, sttMessage } from './audio.js';
 
 const findPlace = id => PLACES.find(p => p.id === id);
 const earned = id => ctx.S.souvenirs?.[id] === true;
@@ -223,9 +223,9 @@ export function mountConversation(id) {
         input.value=pronunciation=e.heard.slice(0,240);
         message('Mots partiels. Vérifie-les avant de valider.');
       } else {
-        const text=STT_ERRORS[e.message] || 'Micro indisponible. Essaie la dictée en anglais.';
+        const text=sttMessage(e) || 'Micro indisponible. Essaie la dictée en anglais.';
         const standalone=navigator.standalone || matchMedia('(display-mode: standalone)').matches;
-        message(!local && standalone && ['no-start','no-speech','service-not-allowed'].includes(e.message)
+        message(!e.detail && !local && standalone && ['no-start','no-speech','service-not-allowed'].includes(e.message)
           ? 'Aucun mot reçu depuis l’icône. Touche le champ et utilise la dictée du clavier anglais, ou essaie dans Safari.' : text);
       }
     } finally {

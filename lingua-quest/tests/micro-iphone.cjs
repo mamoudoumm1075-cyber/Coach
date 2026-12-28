@@ -10,10 +10,12 @@ const BASE = process.env.BASE || 'http://localhost:8765/';
     p.setDefaultTimeout(7500);
     const errors = [], sent = [];
     p.on('pageerror', e => errors.push(e.message));
+    let refusal = null;
     await p.route('**/*', route => {
       const url = new URL(route.request().url());
       if (url.origin !== new URL(BASE).origin) return route.abort();
       if (url.pathname === '/stt') {
+        if (refusal) return route.fulfill({ status:502, json:refusal });
         sent.push(route.request().postDataBuffer()?.length);
         return route.fulfill({ json:{text:'I usually wake up early. I run. I go to work.'} });
       }
@@ -125,6 +127,26 @@ const BASE = process.env.BASE || 'http://localhost:8765/';
     assert.equal(sent.length,1);assert.equal(await attempts(),base+4);
     assert.deepEqual(errors,[]);
     console.log('ok · enregistrement simulé, second appui, transcription simulée, abandon sans envoi');
+    /* Transcription refusée par ElevenLabs : vraie raison affichée, voix conservées, raison rappelée au second essai. */
+    await p.goto(BASE+'#/conversation/cafe');
+    const talk = () => p.click('[data-talk="listen"]');
+    for (const [status,expected] of [[422,/STT_MODEL sur scribe_v2/],[401,/Speech to Text/]]) {
+      refusal = {error:'elevenlabs',status};
+      await p.evaluate(async()=>{(await import('./js/audio.js')).setVoiceServer(location.origin,'fake');});
+      await talk();await p.waitForSelector('#talk-meter:visible');await talk();
+      await p.waitForFunction(()=>/ElevenLabs/.test(document.querySelector('#talk-status').textContent));
+      assert.match(await p.innerText('#talk-status'),expected);
+      assert.equal(await p.evaluate(async()=>(await import('./js/audio.js')).voiceMode()),'elevenlabs');
+      await talk();await p.evaluate(()=>{mockRec.onaudiostart();mockRec.onend();});
+      await p.waitForFunction(()=>/ElevenLabs/.test(document.querySelector('#talk-status').textContent));
+      assert.match(await p.innerText('#talk-status'),expected);
+    }
+    refusal = null;
+    await p.evaluate(async()=>{(await import('./js/audio.js')).setVoiceServer(location.origin,'fake');});
+    await talk();await p.waitForSelector('#talk-meter:visible');await talk();
+    await p.waitForFunction(()=>document.querySelector('#talk-answer').value.startsWith('I usually'));
+    assert.deepEqual(errors,[]);
+    console.log('ok · transcription refusée : raison affichée, voix conservées, reprise après correction');
     await p.evaluate(async()=>{(await import('./js/audio.js')).setVoiceServer('','');});
     /* Une épreuve entièrement passée ne doit pas décerner le badge du jour. */
     await p.goto(BASE+'#/home');

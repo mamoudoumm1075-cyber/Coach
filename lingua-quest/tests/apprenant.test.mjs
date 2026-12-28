@@ -13,7 +13,7 @@ const steps={
 };
 const expected={
   pair:{qty:2,drink:'coffee'},pairLarge:{qty:2,drink:'coffee',size:'large',place:'to go'},
-  pairTea:{qty:2,drink:'tea'},pairCappuccino:{qty:2,drink:'cappuccino'},one:{drink:'coffee'},
+  pairTea:{qty:2,drink:'tea'},pairCappuccino:{qty:2,drink:'cappuccino'},one:{drink:'coffee'},apple:{drink:'apple juice'},pairApple:{qty:2,drink:'apple juice'},
   offerTea:{offer:'tea'},offerCoffee:{offer:'coffee'},card:{pay:'card'},cash:{pay:'cash'},
   London:{city:'London'},Brighton:{city:'Brighton'},Oxford:{city:'Oxford'},
   platform:{ask:'platform'},price:{ask:'price'},blocked:{issue:'blocked'},

@@ -90,7 +90,7 @@ async function stt(req, env) {
 
   const ext = type.includes('mp4') ? 'mp4' : type.includes('ogg') ? 'ogg' : type.includes('wav') ? 'wav' : 'webm';
   const form = new FormData();
-  form.append('model_id', env.STT_MODEL || 'scribe_v1');
+  form.append('model_id', env.STT_MODEL || 'scribe_v2');
   form.append('language_code', 'en');
   form.append('tag_audio_events', 'false');
   form.append('file', new Blob([audio], { type }), 'reponse.' + ext);

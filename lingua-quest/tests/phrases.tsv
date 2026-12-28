@@ -79,3 +79,6 @@ créneau	I’m busy in the morning.	retry
 créneau	I’m not free in the morning or afternoon.	retry
 créneau	Not in the morning and not in the afternoon.	retry
 problème	The fan stopped	noFlow
+commande	Can i have a appel juice please	apple
+commande	Two apple juices, please	pairApple
+commande	Can I have a beer please	retry
