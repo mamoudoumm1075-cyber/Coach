@@ -15,7 +15,7 @@ Confirmé par mes propres mesures :
 
 Ce que j’ai changé :
 
-1. **Mots reconnus mais perdus.** Ton code refusait toute réponse sans `isFinal: true`. Or des développeurs signalent que Safari iOS laisse parfois `isFinal` à `false` sans fin (forums Apple 694847). Maintenant : 2ᵉ appui ou délai atteint → les derniers mots entendus sont notés ; fin spontanée → les mots s’affichent avec un bouton « Valider ces mots ». Même protection quand une nouvelle hypothèse arrive après un résultat final.
+1. **Mots reconnus mais perdus.** Ton code refusait toute réponse sans `isFinal: true`. Or des développeurs signalent que Safari iOS laisse parfois `isFinal` à `false` sans fin (forums Apple ; je l’ai lu dans des résultats de recherche, pas vérifié sur appareil). Maintenant : 2ᵉ appui ou délai atteint → les derniers mots entendus sont notés ; fin spontanée → les mots s’affichent avec un bouton « Valider ces mots ». Même protection quand une nouvelle hypothèse arrive après un résultat final.
 2. **Conflit clavier (`play.js`).** Je garde ma version de la touche Entrée (PR #30) : l’ancienne ligne de ton patch rétablissait un bug.
 3. **Consigne** « appuie de nouveau quand tu as fini » rétablie.
 4. **Cache** : `lingua-quest-v15` (v14 est déjà utilisé par la PR #30).
@@ -53,7 +53,6 @@ Tes scènes font 336 × 506 px, contre 720 × 1280 pour les décors qu’elles r
 
 ### G. Mineur
 - `w1-a1` et `b1-3` sont le même exercice.
-- 6 anciens décors restent dans `img/` ; 5 ne servent plus aux dialogues mais sont peut-être encore utilisés ailleurs : vérifier avant tout retrait.
 - 1 Mo d’images de plus à la première installation. Le cache est rempli en une seule fois (`addAll`) : si un fichier échoue, tout est à refaire.
 
 ## 4. Répartition proposée
