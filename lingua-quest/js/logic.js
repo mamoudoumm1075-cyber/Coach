@@ -102,7 +102,8 @@ export function sanitize(o) {
     ...base.toeic, ...t,
     parts: cleanMap(t.parts, cleanStat),
     tests: (Array.isArray(t.tests) ? t.tests : []).filter(x => isObj(x) && num(x.total) > 0).map(x => ({ ...x, ok: num(x.ok), total: num(x.total), seconds: num(x.seconds), parts: isObj(x.parts) ? x.parts : {} })),
-    drills: num(t.drills)
+    drills: num(t.drills),
+    historyIds: Array.isArray(t.historyIds) ? t.historyIds.filter(id => typeof id === 'string' && id.length < 60).slice(-160) : []
   };
   s.skills = { ...base.skills };
   for (const k of SKILLS) { const v = cleanStat(o.skills && o.skills[k]); if (v) s.skills[k] = { attempts: v.attempts, correct: v.correct, recent: v.recent }; }
@@ -125,6 +126,10 @@ export function sanitize(o) {
     best: cleanMap(ar.best, v => (Number.isFinite(v) ? v : null)),
     last: Array.isArray(ar.last) ? ar.last.filter(x => typeof x === 'string').slice(-40) : []
   };
+  if ('souvenirs' in o) {
+    s.souvenirs = {};
+    for (const id of ['cafe','gare','chantier','fournisseur','reunion']) if (o.souvenirs?.[id] === true) s.souvenirs[id] = true;
+  }
   const sk = isObj(o.skins) ? o.skins : {};
   const owned = ['recrue', ...(Array.isArray(sk.owned) ? sk.owned.filter(x => typeof x === 'string' && x !== 'recrue') : [])];
   s.skins = { owned: [...new Set(owned)], equipped: owned.includes(sk.equipped) ? sk.equipped : 'recrue' };

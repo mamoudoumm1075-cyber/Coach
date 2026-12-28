@@ -2,12 +2,12 @@
 import { ctx } from './ctx.js';
 import { esc, icon, portrait, bar, toast, pl, watchSound } from './ui.js';
 import { recordAnswer, recordToeic, checkTyped, wordMatch, normalize, shuffle, levelInfo, srsReview, SKILL_LABEL, today } from './logic.js';
-import { speak, speakLines, stopSpeaking, ttsAvailable, sttAvailable, listen, stopListening, micByServer, STT_ERRORS, sfx, SOUND_HELP } from './audio.js';
+import { speak, speakLines, stopSpeaking, ttsAvailable, sttAvailable, listen, stopListening, finishListening, micByServer, STT_ERRORS, sfx, SOUND_HELP } from './audio.js';
 import { VOCAB_BY_ID, DECODE_BY_ID } from '../data/codex.js';
 import { DIALOGUES, CHARACTERS, DIALOGUE_ART } from '../data/world.js';
 import { TENSE_BY_ID } from '../data/tenses.js';
 import { PARTS } from '../data/toeic.js';
-import { IRR_BY_ID, learnWord, ITEMS, notionKeys } from './content.js';
+import { IRR_BY_ID, learnWord, ITEMS, notionKeys, rememberToeic } from './content.js';
 import { openWordSheet, openTenseSheet, openDecodeSheet, openCodexSheet, wordEntryHTML } from './codexview.js';
 
 let R = null;
@@ -16,6 +16,7 @@ const layer = () => document.getElementById('play');
 /* ---------- Démarrage ---------- */
 /* opts : { mode, title, subtitle, noHelp, seconds, boss: { name, pass }, pass, onDone(summary) → infos de bilan } */
 export function startRun(cards, opts) {
+  stopListening();
   stopSpeaking();
   const S = ctx.S;
   R = {
@@ -90,10 +91,11 @@ function render() {
   if (card.kind === 'recall' && card.id.startsWith('q:') && ITEMS[card.id.slice(2)]) card = R.cards[R.i] = { kind: 'item', item: ITEMS[card.id.slice(2)] };
   R.cur = { card, answered: false, at: Date.now() };
   /* décor : illustration du dialogue, sinon celle de la mission ou du boss */
-  const bg = card.kind === 'dialogue' ? (DIALOGUE_ART[card.id] || R.opts.bg) : R.opts.bg;
+  if (card.item?.part && R.opts.mode !== 'placement') rememberToeic(ctx.S, card.item);
+  const bg = card.art || (card.kind === 'dialogue' ? (DIALOGUE_ART[card.id] || R.opts.bg) : R.opts.bg);
   const el = layer();
   el.classList.toggle('scene-on', !!bg);
-  el.classList.toggle('dialogue-on', card.kind === 'dialogue');
+  el.classList.toggle('dialogue-on', card.kind === 'dialogue' || !!card.art);
   el.classList.toggle('boss-on', !!R.opts.boss);
   el.style.setProperty('--scene', bg ? `url(${bg})` : 'none');
   el.style.setProperty('--hue', (R.opts.hue || 0) + 'deg');
@@ -153,8 +155,10 @@ function dialogueHTML(card) {
   const html = show.map((ln, k) => {
     if (!Array.isArray(ln)) {
       const ch = (R.cur.choices || {})[k], done = !!ch;
+      /* ordre mélangé une seule fois : la bonne réplique n’est pas toujours la première */
+      const order = (R.cur.dlgOrder = R.cur.dlgOrder || {})[k] = R.cur.dlgOrder[k] || shuffle(ln.options.map((_, j) => j));
       return `<div class="choice-block"><p class="prompt">${esc(ln.choice)}</p>
-        <div class="options">${ln.options.map((o, j) => `<button class="opt ${done ? (o[1] ? 'good' : (ch.j === j ? 'bad' : '')) : ''}" data-act="dlgChoice" data-k="${k}" data-j="${j}" ${done ? 'disabled' : ''}>${esc(o[0])}</button>`).join('')}</div>
+        <div class="options">${order.map(j => [ln.options[j], j]).map(([o, j]) => `<button class="opt ${done ? (o[1] ? 'good' : (ch.j === j ? 'bad' : '')) : ''}" data-act="dlgChoice" data-k="${k}" data-j="${j}" ${done ? 'disabled' : ''}>${esc(o[0])}</button>`).join('')}</div>
         ${done ? `<p class="fb ${ln.options[ch.j][1] ? 'ok' : 'ko'}">${esc(ln.options[ch.j][2])}</p>` : ''}</div>`;
     }
     const [who, en, fr, dec] = ln;
@@ -269,10 +273,10 @@ function speakHTML(it) {
     h += `<p class="muted">${esc(it.fr)}</p>`;
     if (it.checks && it.checks.length) h += `<p class="hint">Ta réponse devrait contenir : ${it.checks.map(c => esc(c[1])).join(' · ')}</p>`;
   }
-  if (stt) h += `<div class="mic-zone"><button class="mic" data-act="mic" aria-label="Parler">${icon('mic', 34)}</button><span id="micState">Appuie et parle en anglais</span></div>
-    <details class="alt"><summary>Je préfère écrire</summary><label class="field"><span>Ta réponse écrite</span><input id="speakIn" autocomplete="off" autocapitalize="sentences"></label><button class="btn ghost" data-act="speakText">Valider l’écrit</button></details>`;
+  if (stt) h += `<div class="mic-zone"><button class="mic" data-act="mic" aria-label="Parler">${icon('mic', 34)}</button><span role="status" id="micState">Appuie pour parler en anglais</span><progress id="recordLevel" aria-label="Niveau du micro" max="1" value="0" hidden></progress><button class="btn ghost" id="micKeep" data-act="micKeep" hidden>Valider ces mots</button></div>
+    <details class="alt"><summary>Écrire ou dicter au clavier</summary><p class="hint">Tu peux utiliser le micro du clavier anglais. Cette réponse compte à l’écrit.</p><label class="field"><span>Ta réponse écrite</span><input lang="en-US" id="speakIn" autocomplete="off" autocapitalize="sentences"></label><button class="btn ghost" data-act="speakText">Valider l’écrit</button></details>`;
   else h += `<div class="notice">Micro indisponible sur ce navigateur : mode texte. Ta prononciation n’est pas évaluée, seulement ta phrase.</div>
-    <label class="field"><span>Ta réponse écrite</span><input id="speakIn" autocomplete="off" autocapitalize="sentences"></label><button class="btn primary" data-act="speakText">Valider</button>`;
+    <p class="hint">Tu peux utiliser le micro du clavier anglais. Cette réponse compte à l’écrit.</p><label class="field"><span>Ta réponse écrite</span><input lang="en-US" id="speakIn" autocomplete="off" autocapitalize="sentences"></label><button class="btn primary" data-act="speakText">Valider</button>`;
   return h;
 }
 
@@ -286,10 +290,11 @@ function bindCard(card) {
     handle(b.dataset.act, b, card);
   };
   const inp = el.querySelector('#typeIn');
-  /* clavier : Entrée valide, puis Entrée passe à la suite */
-  if (inp) { inp.addEventListener('keydown', e => { if (e.key === 'Enter') handle(R.cur.answered ? 'continue' : 'checkType', null, card); }); setTimeout(() => inp.focus(), 50); }
+  /* clavier : Entrée valide (sans activer aussi le bouton qui reçoit le focus) ; Entrée suivante : passe à la suite */
+  if (inp) { inp.addEventListener('keydown', e => { if (e.key === 'Enter' && !R.cur.answered) { e.preventDefault(); R.cur.kb = true; handle('checkType', null, card); } }); setTimeout(() => inp.focus(), 50); }
   const sIn = el.querySelector('#speakIn');
-  if (sIn) sIn.addEventListener('keydown', e => { if (e.key === 'Enter') handle(R.cur.answered ? 'continue' : 'speakText', null, card); });
+  if (sIn) sIn.addEventListener('focus', () => { if (R?.cur.listening) stopListening(); });
+  if (sIn) sIn.addEventListener('keydown', e => { if (e.key === 'Enter' && !R.cur.answered) { e.preventDefault(); R.cur.kb = true; handle('speakText', null, card); } });
   if (card.kind === 'item' && card.item.type === 'listen' && !R.cur.textMode) {
     const cur = R.cur;
     /* lecture automatique, seulement si la question est toujours affichée et sans réponse */
@@ -368,6 +373,7 @@ function handle(act, b, card) {
       return resolveItem(it, normalize(given) === normalize(it.answer), given, it.answer);
     }
     case 'mic': return doMic(it, b);
+    case 'micKeep': if (R.cur.answered || !R.cur.heard) return; return evaluateSpeech(it, R.cur.heard, false);
     case 'speakText': {
       if (R.cur.answered) return;
       const v = (document.getElementById('speakIn') || {}).value || '';
@@ -418,7 +424,7 @@ function pick(it, k) {
     o.disabled = true;
     if (kk === it.answer) o.classList.add('good');
     else if (kk === k) o.classList.add('bad');
-    if (it.audioOptions) o.innerHTML = `<b>${o.textContent}</b> ${esc(it.options[kk])}`;
+    if (it.audioOptions && !R.cur.textMode) o.innerHTML = `<b>${o.textContent}</b> ${esc(it.options[kk])}`;
   });
   resolveItem(it, ok, it.options[k], it.options[it.answer], { chosen: k });
 }
@@ -444,13 +450,13 @@ function answer(meta, ok, given, expected) {
   const S = ctx.S;
   const skill = meta.textMode && meta.skill === 'listening' ? 'reading' : meta.skill;
   let gain = 0;
-  if (R.opts.mode !== 'placement') {
+  if (R.opts.mode !== 'placement' && !meta.skipped) {
     gain = recordAnswer(S, { skill, ok, tags: meta.tags, itemId: meta.id, prompt: meta.prompt, given, expected, tense: meta.tense, notions: notionKeys({ ...meta, skill }) });
     /* révision espacée des exercices : un exercice raté revient demain, puis de plus en plus tard */
     if (meta.id && ITEMS[meta.id] && (!ok || S.srs['q:' + meta.id])) srsReview(S, 'q:' + meta.id, ok ? 'ok' : 'ko');
   }
   if (meta.part && R.opts.mode !== 'placement' && !meta.textMode) recordToeic(S, meta.part, ok);
-  R.results.push({ id: meta.id, ok, given, expected, skill, tags: meta.tags || [], prompt: meta.prompt, explain: meta.explain, part: meta.part, tense: meta.tense, skipped: meta.skipped });
+  R.results.push({ id: meta.id, ok, given, expected, skill, written: !!meta.written, tags: meta.tags || [], prompt: meta.prompt, explain: meta.explain, part: meta.part, tense: meta.tense, skipped: meta.skipped });
   if (ok) { R.combo++; sfx(R.combo >= 3 ? 'combo' : 'ok'); } else { R.combo = 0; sfx('ko'); }
   const body = document.getElementById('runBody');
   if (body) { body.classList.remove('card-in', 'jolt'); void body.offsetWidth; if (!ok) body.classList.add('jolt'); }
@@ -481,8 +487,17 @@ function answer(meta, ok, given, expected) {
 }
 
 function resolveItem(it, ok, given, expected, extra = {}) {
+  if (R.cur.answered) return;
   R.cur.answered = true;
-  answer({ id: it.id, skill: it.skill, tags: it.tags, prompt: it.prompt + (it.text ? ' ' + it.text : '') + (it.question ? ' ' + it.question : ''), part: it.part, tense: it.tense, explain: it.explain, textMode: R.cur.textMode, skipped: extra.skipped }, ok, given, expected);
+  if (it.type === 'speak') {
+    if (R.cur.listening) stopListening();
+    layer().querySelectorAll('[data-act="mic"], [data-act="micKeep"], [data-act="speakText"], #speakIn').forEach(b => { b.disabled = true; });
+    const msg = document.getElementById('micState');
+    if (msg) msg.textContent = '';
+    const keep = document.getElementById('micKeep');
+    if (keep) keep.hidden = true;
+  }
+  answer({ id: it.id, skill: extra.written ? 'grammar' : it.skill, tags: it.tags, prompt: it.prompt + (it.text ? ' ' + it.text : '') + (it.question ? ' ' + it.question : ''), part: it.part, tense: it.tense, explain: it.explain, textMode: R.cur.textMode, skipped: extra.skipped, written: extra.written }, ok, given, expected);
   let fb = `<div class="feedback ${ok ? 'ok' : 'ko'}" role="status"><h3>${ok ? icon('check') + ' Bonne réponse' : icon('x') + (extra.skipped ? ' Passé' : ' Pas tout à fait')}</h3>`;
   if (!ok && expected && it.type !== 'speak') fb += `<p>Réponse attendue : <b class="en">${esc(expected)}</b></p>`;
   if (it.explain) fb += `<p>${esc(it.explain)}</p>`;
@@ -496,6 +511,8 @@ function resolveItem(it, ok, given, expected, extra = {}) {
   const isLast = R.i >= R.cards.length - 1;
   const bossDead = R.opts.boss && R.hearts <= 0;
   document.getElementById('runFoot').innerHTML = bossDead ? `<button class="btn primary" data-act="endNow">Voir le bilan</button>` : `<button class="btn primary" data-act="continue">${isLast ? 'Terminer' : 'Continuer'}</button>`;
+  /* réponse validée au clavier : le champ est désactivé, Entrée doit pouvoir passer à la suite */
+  if (R.cur.kb) document.querySelector('#runFoot .btn').focus({ preventScroll: true });
   document.getElementById('fb').scrollIntoView({ behavior: 'smooth', block: 'nearest' });
 }
 
@@ -503,33 +520,60 @@ function next() { R.i++; render(); }
 
 /* ---------- Oral ---------- */
 async function doMic(it, btn) {
-  if (R.cur.answered) return;
-  /* avec le serveur voix, un second appui termine l’enregistrement */
-  if (R.cur.listening) { if (R.cur.byServer) stopListening(); return; }
   const cur = R.cur;
-  /* la partie a pu être quittée ou avoir avancé pendant l’écoute */
-  const gone = () => !R || R.cur !== cur;
-  R.cur.listening = true;
-  R.cur.byServer = micByServer();
-  stopSpeaking();
-  sfx('mic');
-  btn.classList.add('rec');
+  if (cur.answered) return;
+  if (cur.listening) { finishListening(); return; }
+  const gone = () => !R || R.cur !== cur || R.ended || cur.answered;
+  cur.listening = true;
+  cur.byServer = micByServer();
   const st = document.getElementById('micState');
-  st.textContent = R.cur.byServer ? 'J’écoute… parle, puis appuie de nouveau quand tu as fini.' : 'J’écoute… parle maintenant.';
-  try {
-    const text = await listen({ lang: 'en-US', onPhase: () => { btn.classList.remove('rec'); st.textContent = 'Transcription…'; } });
+  const input = document.getElementById('speakIn');
+  const meter = document.getElementById('recordLevel');
+  const model = layer().querySelector('[data-act="sayText"]');
+  if (model) model.disabled = true;
+  const alt = layer().querySelector('details.alt');
+  if (alt) alt.open = false;
+  const display = (phase, value) => {
     if (gone()) return;
-    btn.classList.remove('rec');
-    R.cur.listening = false;
+    if (phase === 'level') { meter.hidden = false; meter.value = value; return; }
+    const colors = ['listening', 'voice', 'words', 'record'];
+    btn.classList.toggle('rec', colors.includes(phase));
+    const busy = ['opening', 'transcription'].includes(phase);
+    btn.disabled = busy;
+    btn.setAttribute('aria-label', busy ? 'Micro en attente' : 'Terminer ma réponse');
+    const messages = {
+      opening: 'Ouverture du micro…',
+      ready: 'Service démarré. Dis ta phrase en anglais.',
+      listening: 'Micro ouvert. Parle en anglais.',
+      voice: 'Voix détectée…',
+      record: 'J’écoute… parle, puis appuie de nouveau quand tu as fini.',
+      transcription: 'Transcription en cours…'
+    };
+    st.textContent = phase === 'words' ? value : messages[phase];
+  };
+  const keep = document.getElementById('micKeep');
+  keep.hidden = true;
+  cur.heard = '';
+  display('opening');
+  try {
+    const text = await listen({ lang: 'en-US', onPhase: display });
+    if (gone()) return;
     st.textContent = '';
     evaluateSpeech(it, text, false);
   } catch (e) {
     if (gone()) return;
+    st.textContent = STT_ERRORS[e.message] || 'La reconnaissance vocale a échoué. Réessaie ou utilise la dictée.';
+    /* mots entendus mais jamais confirmés par le moteur : au joueur de décider */
+    if (e.heard) { cur.heard = e.heard; st.textContent = '« ' + e.heard + ' » · ' + st.textContent; keep.hidden = false; keep.scrollIntoView({ behavior: 'smooth', block: 'nearest' }); }
+    if (alt && e.message !== 'aborted') alt.open = true;
+  } finally {
+    cur.listening = false;
     btn.classList.remove('rec');
-    R.cur.listening = false;
-    st.textContent = STT_ERRORS[e.message] || 'La reconnaissance vocale a échoué. Réessaie ou réponds par écrit.';
-    const alt = layer().querySelector('details.alt');
-    if (alt && ['not-allowed', 'service-not-allowed', 'network', 'audio-capture', 'unavailable', 'server'].includes(e.message)) alt.open = true;
+    btn.disabled = cur.answered;
+    btn.setAttribute('aria-label', 'Parler');
+    if (model) model.disabled = false;
+    meter.hidden = true;
+    if (input && cur.answered) input.disabled = true;
   }
 }
 
@@ -549,7 +593,7 @@ function evaluateSpeech(it, text, written) {
     html += `<p>Exemple de réponse naturelle : <b class="en">${esc(it.model)}</b> <button class="mini" data-act="sayText" data-t="${esc(it.model)}">${icon('speaker', 14)}</button></p>`;
     html += `<p class="hint">La vérification automatique se limite aux éléments ci-dessus : elle ne juge ni l’accent ni toutes les fautes possibles. Compare avec l’exemple.</p>`;
   }
-  resolveItem(it, ok, text, it.target || it.model, { html });
+  resolveItem(it, ok, text, it.target || it.model, { html, written });
 }
 
 /* ---------- Fin et bilan ---------- */
@@ -564,13 +608,13 @@ function finish(reason) {
     const c = R.cards[k];
     if (c.kind === 'item') R.results.push({ id: c.item.id, ok: false, given: '(temps écoulé)', expected: c.item.options ? c.item.options[c.item.answer] : '', skill: c.item.skill, tags: c.item.tags || [], prompt: c.item.prompt, explain: c.item.explain, part: c.item.part, unanswered: true });
   }
-  const graded = R.results;
+  const graded = R.opts.boss || R.opts.mode === 'quest' ? R.results : R.results.filter(r => !r.skipped);
   const okN = graded.filter(r => r.ok).length;
   const mins = Math.max(1, Math.round((Date.now() - R.t0) / 60000));
   const d = today();
   const day = S.days[d] || (S.days[d] = { mins: 0, xp: 0, done: false });
   day.mins += mins;
-  const summary = { reason, okN, total: graded.length, pct: graded.length ? okN / graded.length : 0, results: graded, mins, seconds: Math.round((Date.now() - R.t0) / 1000), learned: R.learned, reviewed: R.reviewed, heartsLeft: R.hearts, bossDown: !!R.bossDown, planned: R.cards.length };
+  const summary = { reason, okN, total: graded.length, pct: graded.length ? okN / graded.length : 0, results: R.results, mins, seconds: Math.round((Date.now() - R.t0) / 1000), learned: R.learned, reviewed: R.reviewed, heartsLeft: R.hearts, bossDown: !!R.bossDown, planned: R.cards.length };
   const info = (R.opts.onDone && R.opts.onDone(summary)) || {};
   day.xp += S.xp - R.xp0;
   ctx.afterRun();
@@ -593,9 +637,16 @@ function finish(reason) {
 
 function bilanHTML(s, info, lvl) {
   const gained = ctx.S.xp - R.xp0;
-  const errors = s.results.filter(r => !r.ok);
+  const errors = s.results.filter(r => !r.ok && !r.skipped);
+  const skipped = s.results.filter(r => r.skipped).length;
   const bySkill = {};
-  for (const r of s.results) { bySkill[r.skill] = bySkill[r.skill] || [0, 0]; bySkill[r.skill][1]++; if (r.ok) bySkill[r.skill][0]++; }
+  for (const r of s.results) {
+    if (r.skipped) continue;
+    const label = r.written ? 'Expression écrite' : r.skill;
+    const row = bySkill[label] || (bySkill[label] = [0, 0]);
+    row[1]++;
+    if (r.ok) row[0]++;
+  }
   const words = [...s.learned.map(id => VOCAB_BY_ID[id] && VOCAB_BY_ID[id].en), ...s.reviewed.filter(x => x.g !== 'ok').map(x => x.id.startsWith('v:') ? (VOCAB_BY_ID[x.id.slice(2)] || {}).en : x.id.startsWith('c:') ? (ctx.S.carnet.find(c => c.id === x.id.slice(2)) || {}).en : (IRR_BY_ID[x.id.slice(2)] || {}).inf)].filter(Boolean);
   const parts = {};
   for (const r of s.results) if (r.part) { parts[r.part] = parts[r.part] || [0, 0]; parts[r.part][1]++; if (r.ok) parts[r.part][0]++; }
@@ -604,7 +655,8 @@ function bilanHTML(s, info, lvl) {
     <section class="bilan-top ${info.win === false ? 'lose' : info.win ? 'win' : ''}">${info.win ? '<div class="sparks" aria-hidden="true">' + '<i></i>'.repeat(14) + '</div>' : ''}
       <h2>${esc(info.title || 'Mission terminée')}</h2>
       ${info.text ? `<p>${esc(info.text)}</p>` : ''}
-      <div class="score-row"><div><b>${s.okN}/${s.total}</b><span>réussites</span></div><div><b>+${gained}</b><span>XP</span></div><div><b>${s.mins}</b><span>min</span></div></div>
+      <div class="score-row"><div><b>${s.total ? s.okN + '/' + s.total : '—'}</b><span>réussites</span></div><div><b>+${gained}</b><span>XP</span></div><div><b>${s.mins}</b><span>min</span></div></div>
+      ${skipped ? `<p class="hint">Exercices passés · ${skipped}. Aucun point d’oral attribué.</p>` : ''}
       ${lvl.level > R.lvl0 ? `<p class="levelup">${icon('star', 18)} Niveau ${lvl.level} atteint !</p>` : ''}
       ${(info.rewards || []).map(r => `<p class="reward">${icon('star', 16)} ${esc(r)}</p>`).join('')}
     </section>
@@ -612,7 +664,7 @@ function bilanHTML(s, info, lvl) {
       ${s.reason === 'time' ? `<p class="hint">Temps écoulé : ${pl(s.results.filter(r => r.unanswered).length, 'question')} sans réponse.</p>` : `<p class="hint">Temps utilisé : ${Math.floor(s.seconds / 60)} min ${s.seconds % 60} s.</p>`}
       <p class="hint">Ce mini-test est un entraînement : il ne donne pas de score TOEIC officiel.</p></section>` : ''}
     ${Object.keys(bySkill).length ? `<section class="card"><h3>Compétences travaillées</h3>${Object.entries(bySkill).map(([k, [a, b]]) => `<div class="row"><span>${esc(SKILL_LABEL[k] || k)}</span><b>${a}/${b}</b></div>`).join('')}</section>` : ''}
-    ${errors.length ? `<section class="card"><h3>Erreurs à corriger</h3>${errors.map(e => `<div class="err"><p>${esc(e.prompt)}</p><p>Ta réponse : <span class="ko-t">${esc(e.given)}</span></p>${e.expected ? `<p>Attendu : <b class="en">${esc(e.expected)}</b></p>` : ''}${e.explain ? `<p class="muted">${esc(e.explain)}</p>` : ''}${e.tense ? `<button class="mini" data-act="tense" data-id="${e.tense}">Revoir la fiche</button>` : ''}</div>`).join('')}</section>` : `<section class="card"><p>Aucune erreur. Bravo.</p></section>`}
+    ${errors.length ? `<section class="card"><h3>Erreurs à corriger</h3>${errors.map(e => `<div class="err"><p>${esc(e.prompt)}</p><p>Ta réponse : <span class="ko-t">${esc(e.given)}</span></p>${e.expected ? `<p>Attendu : <b class="en">${esc(e.expected)}</b></p>` : ''}${e.explain ? `<p class="muted">${esc(e.explain)}</p>` : ''}${e.tense ? `<button class="mini" data-act="tense" data-id="${e.tense}">Revoir la fiche</button>` : ''}</div>`).join('')}</section>` : `<section class="card"><p>${skipped ? 'Tu peux reprendre l’oral à ton rythme.' : 'Aucune erreur. Bravo.'}</p></section>`}
     ${words.length ? `<section class="card"><h3>Mots à revoir</h3><p class="en">${esc([...new Set(words)].join(' · '))}</p><p class="hint">Ils reviendront dans tes révisions au bon moment.</p></section>` : ''}
     ${info.next ? `<section class="card next"><h3>Prochaine mission conseillée</h3><p>${esc(info.next.label)}</p><button class="btn primary" data-act="go" data-r="${esc(info.next.route)}">Y aller</button></section>` : ''}
   </main>

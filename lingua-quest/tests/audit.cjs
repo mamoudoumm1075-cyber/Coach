@@ -1,3 +1,4 @@
+/* Argument facultatif : chemin absolu du fichier autonome */
 /* Audit de robustesse dans Chromium (390 × 844) : sauvegarde abîmée, campagne complète des 6 chapitres,
    interruptions (sortie, chrono écoulé, rechargement), export puis import d’une sauvegarde.
    Lancer : python3 -m http.server 8765 (dans lingua-quest/), puis node tests/audit.cjs */
@@ -6,7 +7,7 @@ const fs = require('fs');
 const os = require('os');
 const path = require('path');
 
-const BASE = process.env.BASE || 'http://localhost:8765/';
+const BASE = process.argv[2] ? 'file://' + process.argv[2] : process.env.BASE || 'http://localhost:8765/';
 const problems = [];
 const check = (cond, msg) => { if (!cond) { problems.push(msg); console.log('ÉCHEC : ' + msg); } else console.log('ok : ' + msg); };
 
@@ -18,7 +19,7 @@ async function answerCard(page, good) {
   if (card.kind === 'recall') { await click('[data-act="reveal"]'); await click(`[data-act="grade"][data-g="${good ? 'ok' : 'ko'}"]`); return true; }
   if (card.kind === 'dialogue') {
     for (let k = 0; k < 30; k++) {
-      const choice = page.locator('#play [data-act="dlgChoice"]:not([disabled])');
+      const choice = page.locator('#play [data-act="dlgChoice"][data-j="0"]:not([disabled])');
       if (await choice.count()) { await choice.first().click(); continue; }
       const nxt = page.locator('#play [data-act="dlgNext"]');
       if (await nxt.count()) { await nxt.click(); continue; }

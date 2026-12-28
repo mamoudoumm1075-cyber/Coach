@@ -1,3 +1,4 @@
+/* Argument facultatif : chemin absolu du fichier autonome */
 /* Robustesse dans Chromium : double appui, appuis rapides sur « Écouter », serveur voix muet ou lent,
    son suspendu, appli mise en arrière-plan, micro qui ne s’arrête jamais, deux onglets, import d’une sauvegarde.
    La voix et le micro du navigateur sont simulés (avec une vraie file d’attente, comme dans Safari et Chrome).
@@ -7,7 +8,7 @@ const fs = require('fs');
 const os = require('os');
 const path = require('path');
 
-const BASE = process.env.BASE || 'http://localhost:8765/';
+const BASE = process.argv[2] ? 'file://' + process.argv[2] : process.env.BASE || 'http://localhost:8765/';
 const problems = [];
 const check = (cond, msg) => { if (!cond) { problems.push(msg); console.log('ÉCHEC : ' + msg); } else console.log('ok : ' + msg); };
 
@@ -161,9 +162,9 @@ async function newGame(page, url) {
   if (found) {
     await page.evaluate(() => { window.__t.recMode = 'jamais'; });
     await page.click('#play [data-act="mic"]');
-    await page.waitForFunction(() => !document.querySelector('#play .mic.rec'), null, { timeout: 25000 }).catch(() => {});
+    await page.waitForFunction(() => !document.querySelector('#play .mic:disabled, #play .mic.rec'), null, { timeout: 25000 }).catch(() => {});
     const st = await page.textContent('#micState');
-    check(!(await page.locator('#play .mic.rec').count()) && /rien entendu/.test(st), 'micro bloqué : libéré après 18 s avec un message (' + st.slice(0, 40) + ')');
+    check(!(await page.locator('#play .mic.rec').count()) && /L’écoute n’a pas démarré/.test(st), 'micro bloqué : libéré sans résultat ni erreur avec un message (' + st.slice(0, 40) + ')');
     await page.evaluate(() => { window.__t.recMode = 'ok'; });
     await page.click('#play [data-act="mic"]');
     await page.waitForSelector('#play [data-act="continue"], #play [data-act="endNow"]', { timeout: 4000 }).catch(() => {});

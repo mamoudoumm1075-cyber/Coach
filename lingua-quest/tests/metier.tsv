@@ -1,0 +1,50 @@
+Étape	Phrase du joueur	Résultat attendu
+fourniture	Good morning, I’m looking for filters.	filters
+fourniture	Could you quote for vents, please?	vents
+fourniture	I need twelve air filters.	filters12
+fourniture	I don’t need any filters.	retry
+fourniture	I’d like filters or vents.	retry
+quantité	Twelve, please.	12
+quantité	I need 24 of them.	24
+quantité	Six units, please.	6
+quantité	Twelve or twenty-four.	retry
+quantité	About six hundred.	retry
+quantité	We have six, but need twelve.	retry
+livraison	Can you deliver on Friday?	Friday
+livraison	Thursday would be perfect.	Thursday
+livraison	Not on Friday.	retry
+livraison	Thursday or Friday?	retry
+confirmation	Could you email me the quote?	email
+confirmation	Please send it by email.	email
+confirmation	Could you call me back?	phone
+confirmation	I don’t have an email address.	retry
+lot	We’re working on the ductwork.	ducts
+lot	The fans.	fans
+lot	The fans or the ducts.	retry
+avancement	We’re running late.	late
+avancement	We’re on schedule.	onTime
+avancement	We’re not on schedule.	late
+avancement	We’re not behind schedule.	retry
+action	We need the keys.	keys
+action	Can you confirm the delivery?	delivery
+action	We need access to the site.	keys
+action	We don’t need access.	retry
+responsable	I’ll take care of it.	me
+responsable	The site manager will handle it.	manager
+responsable	I can’t do it.	retry
+responsable	Maybe me or the site manager.	retry
+fourniture	I'm calling about air vents	vents
+fourniture	Hello, I need one quote for filters	filters
+fourniture	I'd like a dozen filters	filters12
+quantité	A dozen please	12
+quantité	I'll take one batch of twelve	12
+quantité	About twelve	retry
+livraison	I can't on Thursday, Friday please	Friday
+livraison	Not Thursday, Friday	Friday
+confirmation	I don't have time for a call, email please	email
+confirmation	Mail please	email
+avancement	No, we are late	late
+action	We don't have the keys	keys
+action	We can't access the building	keys
+responsable	I'm going to do it	me
+responsable	I'm not going to do it	retry

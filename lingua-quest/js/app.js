@@ -1,11 +1,12 @@
 /* Lingua Quest : état, sauvegarde, navigation et écrans. */
+import { conversationLink, conversationHTML, mountConversation } from './conversation.js';
 import { ctx } from './ctx.js';
 import * as L from './logic.js';
 import { esc, icon, heroMedal, heroPortrait, bar, toast, pl, gauge, watchSound } from './ui.js';
 import { startRun, isRunning, currentCard } from './play.js';
 import { codexHTML, wordListHTML, tenseHTML, handleCodexAct, openWordSheet, closeSheet } from './codexview.js';
 import * as C from './content.js';
-import { ttsAvailable, sttAvailable, setSound, speak, voiceCount, setVoiceServer, pingServer, voiceMode, lastServerError, SERVER_ERRORS, SOUND_HELP, sfx } from './audio.js';
+import { ttsAvailable, sttAvailable, setSound, speak, voiceCount, setVoiceServer, pingServer, voiceMode, lastServerError, SERVER_ERRORS, SOUND_HELP, sfx, stopListening, testInput, micByServer, STT_ERRORS } from './audio.js';
 import { CHAPTERS, CLASS_INFO, COSMETICS, BADGES, QUEST_CATS, PLACEMENT_AREAS, PORTRAITS, PORTRAIT_BY_ID, CHAPTER_ART, DIALOGUE_ART, BOSS_HUE, BOSS_ART, DIALOGUES, SKINS, SKIN_BY_ID, ARENA, ARENA_QUESTIONS } from '../data/world.js';
 import { TENSES, TENSE_BY_ID } from '../data/tenses.js';
 import { PARTS, PART_IDS, TOEIC_BY_ID } from '../data/toeic.js';
@@ -207,6 +208,12 @@ function runDaily() {
       if (sum.reason === 'quit') return { title: 'Session interrompue', text: 'Elle ne compte pas pour ta série. Tes réponses sont gardées.' };
       const d = L.today();
       const day = s.days[d] || (s.days[d] = { mins: 0, xp: 0, done: false });
+      const produced = sum.results.filter(r => r.written || (r.skill === 'speaking' && !r.skipped));
+      if (!produced.length) return {
+        title: 'Session partielle', text: 'Tes réponses sont gardées. L’épreuve orale a été passée en entier.',
+        next: { label: 'Entraînement oral', route: 'oral' }
+      };
+      const spoken = produced.filter(r => !r.written).length;
       const wasDone = day.done;
       day.done = true;
       const st = L.completeDay(s, d);
@@ -216,7 +223,7 @@ function runDaily() {
       const rewards = [];
       if (!wasDone) { s.xp += 30; rewards.push('Session complète : +30 XP'); }
       rewards.push('Série : ' + pl(st.count, 'jour') + (st.joker ? ' (joker de la semaine utilisé)' : ''));
-      return { title: 'Session du jour terminée', text: 'Réactivation, donjon du TOEIC, épreuve orale : c’est fait.', win: true, rewards, next: nextMission() };
+      return { title: 'Session du jour terminée', text: spoken ? 'Réponses au micro · ' + spoken : 'Expression travaillée au clavier. L’oral reste à pratiquer.', win: true, rewards, next: nextMission() };
     }
   });
 }
@@ -397,7 +404,8 @@ function tagLabel(t) {
 function tagLink(t) { return TENSE_BY_ID[t] ? `#/tense/${t}` : /^toeic/.test(t) ? '#/toeic' : t === 'metier' ? '#/metier' : '#/review'; }
 
 /* ---------- Écrans ---------- */
-const V = {};
+const V = { conversation: conversationHTML };
+let unmountConversation;
 
 V.welcome = () => `<section class="screen title-screen">
   <div class="scene" style="--img:url(img/titre.webp);--pos:50% 60%"></div>
@@ -410,6 +418,7 @@ V.welcome = () => `<section class="screen title-screen">
     ${lockSave ? `<div class="notice">Tes données enregistrées sont illisibles. Elles ont été mises de côté sans être effacées. Va dans Profil pour les exporter avant de recommencer.</div>` : ''}
     <p class="lead">Halden City, de nos jours. Chaque phrase d’anglais que tu comprends rallume une lumière. Prépare le TOEIC et apprends à parler, en jouant.</p>
     <button class="btn primary big glow" data-act="go" data-r="create">Commencer l’aventure</button>
+    <a class="btn ghost" href="#/conversation">Essayer une conversation</a>
     <label class="btn ghost file">J’ai une sauvegarde<input type="file" accept="application/json,.json" data-act="importFile" hidden></label>
     <p class="hint">Tes données restent dans ce téléphone. Aucun compte n’est nécessaire.</p>
   </div>
@@ -652,7 +661,8 @@ V.quests = () => {
 V.learn = () => {
   const due = L.srsDue(S()).length;
   const tile = (r, ic, t, d) => `<a class="card tile big" href="#/${r}">${icon(ic, 26)}<b>${t}</b><small>${d}</small></a>`;
-  return `<section class="page"><h1 class="display sm">Apprendre</h1><div class="grid2">
+  return `<section class="page"><h1 class="display sm">Apprendre</h1>
+    ${conversationLink()}<div class="grid2">
     ${tile('academy', 'learn', 'Académie des temps', '9 fiches complètes')}
     ${tile('review', 'repeat', 'Révisions', pl(due, 'élément dû', 'éléments dus'))}
     ${tile('oral', 'mic', 'Entraînement oral', 'Écouter, répéter, répondre')}
@@ -923,15 +933,49 @@ function voiceStatusRows() {
   return '';
 }
 
+async function showInputTest(b) {
+  const out = document.getElementById('inputMessage');
+  const level = document.getElementById('inputLevel');
+  if (b.dataset.busy) { stopListening(); return; }
+  b.dataset.busy = '1';
+  const old = b.innerHTML;
+  b.textContent = 'Arrêter le test';
+  out.textContent = 'Ouverture du micro…';
+  let active = false;
+  try {
+    const peak = await testInput(value => {
+      if (!active) {
+        active = true;
+        out.textContent = 'Parle pendant quatre secondes. Regarde si la barre bouge.';
+        level.hidden = false;
+      }
+      level.value = value;
+    });
+    out.textContent = peak > 0.003
+      ? 'Du son arrive au micro. Essaie une phrase. Si les mots restent absents, utilise la dictée du clavier en anglais ou teste le jeu dans Safari.'
+      : 'Signal faible ou absent. Vérifie le micro autorisé, les écouteurs connectés et réessaie.';
+  } catch (e) {
+    out.textContent = e.message === 'aborted' ? 'Test arrêté.' : STT_ERRORS[e.message] || 'Test indisponible sur cet appareil.';
+  } finally {
+    delete b.dataset.busy;
+    b.innerHTML = old;
+    level.hidden = true;
+  }
+}
+
 V.oral = () => {
   const tts = ttsAvailable(), stt = sttAvailable();
   return `<section class="page"><h1 class="display sm">Entraînement oral</h1>
+    ${conversationLink()}
     ${talkHTML(S())}
     <section class="card"><h3>Sur cet appareil</h3>
       ${voiceStatusRows()}
       <div class="row"><span>Écoute des phrases</span><b class="${tts ? 'ok-t' : 'ko-t'}">${tts ? (voiceMode() === 'elevenlabs' ? 'Voix ElevenLabs' : 'Voix du navigateur' + (voiceCount() ? ' · ' + pl(voiceCount(), 'voix anglaise', 'voix anglaises') : '')) : 'Indisponible'}</b></div>
-      <div class="row"><span>Micro (reconnaissance vocale)</span><b class="${stt ? 'ok-t' : 'ko-t'}">${stt ? (voiceMode() === 'elevenlabs' ? 'ElevenLabs' : 'Navigateur') : 'Indisponible : mode texte'}</b></div>
+      <div class="row"><span>Micro (reconnaissance vocale)</span><b class="${stt ? 'ok-t' : 'ko-t'}">${stt ? (micByServer() ? 'ElevenLabs' : 'Navigateur') : 'Indisponible : mode texte'}</b></div>
       <p class="hint">La reconnaissance vocale vérifie les mots compris. Elle n’analyse pas ton accent : Lingua Quest ne prétend pas le noter. ${stt ? '' : 'Sur iPhone, elle peut ne pas marcher dans l’appli installée : essaie dans Safari.'}</p>
+      <button class="btn ghost" data-act="testInput">${icon('mic', 18)} Tester le micro · 4 s</button>
+      <progress id="inputLevel" max="1" value="0" hidden aria-label="Signal du micro"></progress>
+      <p role="status" id="inputMessage" class="hint">Le test mesure le niveau sonore sur cet appareil. Rien n’est enregistré ni envoyé.</p>
       ${tts ? `<button class="btn ghost" data-act="testVoice">${icon('speaker', 18)} Tester le son</button>` : ''}
       <p class="hint">${esc(SOUND_HELP)}</p></section>
     <article class="card"><h3>Séance orale</h3><p>6 exercices : écouter, répéter, construire une phrase, répondre librement.</p><button class="btn primary" data-act="oralRun">${icon('mic', 18)} Commencer</button></article>
@@ -984,23 +1028,27 @@ V.profile = () => {
 
 /* ---------- Routeur ---------- */
 const NAV = [['home', 'home', 'Accueil'], ['world', 'map', 'Monde'], ['learn', 'learn', 'Apprendre'], ['codex', 'codex', 'Codex'], ['hero', 'user', 'Héros']];
-const FULL = ['welcome', 'create', 'home', 'world', 'chapter', 'hero'];
+const FULL = ['conversation', 'welcome', 'create', 'home', 'world', 'chapter', 'hero'];
 const NAV_OF = { chapter: 'world', quests: 'learn', academy: 'learn', tense: 'learn', skills: 'learn', stats: 'learn', toeic: 'learn', oral: 'learn', review: 'learn', carnet: 'learn', metier: 'learn', progres: 'learn', arene: 'learn', inventory: 'hero', appearance: 'hero', profile: 'hero', dialogues: 'home' };
 function parse() {
   const parts = location.hash.replace(/^#\/?/, '').split('/');
   return { name: parts[0] || '', arg: parts[1] };
 }
 function render() {
+  unmountConversation?.();
+  unmountConversation = null;
   const s = S();
   let { name, arg } = parse();
   if (name === 'daily') { location.replace('#/home'); setTimeout(runDaily, 0); return; }
-  if (!s.hero && !['welcome', 'create'].includes(name)) name = 'welcome';
+  if (!s.hero && !['welcome', 'create', 'conversation'].includes(name)) name = 'welcome';
   if (s.hero && (name === '' || name === 'welcome')) name = s.placement ? 'home' : 'placement';
   if (!V[name]) name = 'home';
   const app = document.getElementById('app');
   app.innerHTML = V[name](arg);
   app.classList.toggle('full', FULL.includes(name));
-  const showNav = s.hero && !['welcome', 'create'].includes(name);
+  const showNav = s.hero && !['welcome', 'create', 'conversation'].includes(name);
+  app.classList.toggle('has-talk', name === 'conversation');
+  if (name === 'conversation') unmountConversation = mountConversation(arg);
   const nav = document.getElementById('nav');
   nav.hidden = !showNav;
   const cur = NAV_OF[name] || name;
@@ -1052,7 +1100,8 @@ function onAction(act, b) {
     }
     case 'replayDialogue': return startRun([{ kind: 'dialogue', id: b.dataset.id }], { mode: 'replay', title: 'Dialogue', onDone: () => ({ title: 'Scène rejouée', next: { label: 'Autres dialogues', route: 'dialogues' } }) });
     case 'oralRun': return simpleRun(C.oralItems(s, 6).map(item => ({ kind: 'item', item })), 'Séance orale', 'oral');
-    case 'testVoice': sfx('ok'); return speak('Hello! Welcome to Halden City.', { rate: s.settings.rate }).then(ok => { if (ok !== null) toast(ok === true ? 'Son : OK, la voix a bien été lue.' : SOUND_HELP); });
+    case 'testInput': return showInputTest(b);
+    case 'testVoice': stopListening(); sfx('ok'); return speak('Hello! Welcome to Halden City.', { rate: s.settings.rate }).then(ok => { if (ok !== null) toast(ok === true ? 'Son : OK, la voix a bien été lue.' : SOUND_HELP); });
     case 'toeicPart': { const p = +b.dataset.p; return simpleRun(C.toeicItems(s, [p], 5).map(item => ({ kind: 'item', item })), PARTS[p].name, 'toeic'); }
     case 'toeicTest': return runToeicTest(b.dataset.k || 'mini');
     case 'drill': return drillPart(+b.dataset.p);
@@ -1173,9 +1222,11 @@ document.getElementById('app').addEventListener('click', e => {
 });
 document.addEventListener('change', e => { if (e.target.matches('input[data-act="importFile"]')) importFile(e.target); });
 document.addEventListener('keydown', e => { if (e.key === 'Escape' && !document.getElementById('sheet').hidden) closeSheet(); });
-window.addEventListener('hashchange', () => { closeSheet(); render(); });
+window.addEventListener('hashchange', () => { stopListening(); closeSheet(); render(); });
 /* anciens Safari (iOS 13) : addListener au lieu d’addEventListener */
 try { const mq = matchMedia('(prefers-color-scheme: light)'); mq.addEventListener ? mq.addEventListener('change', applyTheme) : mq.addListener(applyTheme); } catch (e) { /* rien */ }
+/* demande au navigateur de ne pas effacer la sauvegarde pour faire de la place (sans effet s’il refuse) */
+if (ctx.S.hero) try { navigator.storage?.persist?.().catch(() => {}); } catch (e) { /* rien */ }
 /* appli fermée brutalement ou mise en arrière-plan : dernier enregistrement */
 window.addEventListener('pagehide', save);
 document.addEventListener('visibilitychange', () => { if (document.hidden) save(); });

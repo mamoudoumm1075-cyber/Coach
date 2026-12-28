@@ -1,0 +1,81 @@
+Étape	Phrase du joueur	Résultat attendu
+commande	two coffees please	pair
+commande	Two large coffees to go, please.	pairLarge
+commande	Hi Leo, can I get 2 coffees?	pair
+commande	I’d like two teas, please.	pairTea
+commande	Two cappuccinos, please.	pairCappuccino
+commande	A coffee without sugar, please.	one
+commande	Do you have tea?	offerTea
+commande	Hello Leo, do you serve tea?	offerTea
+commande	Have you got any tea?	offerTea
+commande	Do you have coffee?	offerCoffee
+commande	No coffee, thanks.	retry
+commande	I don’t want two coffees.	retry
+commande	I’d like a coffee and a tea.	retry
+commande	Two coffees or two teas?	retry
+commande	I bought two coffees yesterday.	retry
+commande	Three coffees please.	retry
+commande	Do you have a table?	retry
+paiement	No cash, card please	card
+paiement	I have no cash, so I’ll pay by card.	card
+paiement	Not by card, cash please.	cash
+paiement	I don’t have a card. I’ll pay cash.	cash
+paiement	Cash, not card.	cash
+paiement	No cash.	retry
+paiement	No card, thanks.	retry
+paiement	Cash or card?	retry
+paiement	Neither cash nor card.	retry
+paiement	I can’t pay by card.	retry
+paiement	I don’t have cash or a card.	retry
+paiement	My card is lost.	retry
+départ	Where is the train to London?	London
+départ	Hi Marcus, where’s the train for Brighton?	Brighton
+départ	Which platform for Oxford, please?	Oxford
+départ	Where is the train from London?	retry
+départ	Where is the train to Oxford or Brighton?	retry
+départ	I’m not going to London.	retry
+départ	London is a city.	retry
+quai	Where is the train to London?	platform
+quai	Where’s the train for London?	platform
+quai	Where is the train for Oxford?	retry
+quai	How much is it?	price
+problème	The vent is blocked	blocked
+problème	The air vent is clogged.	blocked
+problème	The vent in the toilet is blocked.	blockedWC
+problème	The vent isn’t blocked.	retry
+problème	The toilet is blocked.	retry
+problème	The road is blocked.	retry
+problème	The fan does not work.	noFlow
+pièce	The toilet	wc
+pièce	It’s in the WC.	wc
+pièce	In the restroom.	wc
+pièce	Not the toilet.	retry
+pièce	The toilet or the kitchen.	retry
+pièce	The bathroom.	bathroom
+durée	a few days	few
+durée	It started a few days ago.	few
+durée	For a few days now.	few
+durée	Since a few days.	few
+durée	For a couple of days.	twoDays
+durée	Since Monday.	monday
+durée	In a few days.	retry
+durée	Not for a few days.	retry
+durée	A few days from now.	retry
+durée	A few days or a month?	retry
+créneau	I’m not free in the morning, so the afternoon	afternoon
+créneau	I am free in the afternoon.	afternoon
+créneau	Not the afternoon, the morning please.	morning
+créneau	I can’t do the morning, but the afternoon works.	afternoon
+créneau	The afternoon, not the morning.	afternoon
+créneau	I’m busy in the afternoon, so the morning.	morning
+créneau	I’m not available in the morning.	retry
+créneau	I am not free.	retry
+créneau	I am available.	retry
+créneau	Neither morning nor afternoon.	retry
+créneau	Morning or afternoon?	retry
+créneau	I can’t do the morning or the afternoon.	retry
+créneau	The morning doesn’t work for me.	retry
+créneau	I’m busy in the morning.	retry
+créneau	I’m not free in the morning or afternoon.	retry
+créneau	Not in the morning and not in the afternoon.	retry
+problème	The fan stopped	noFlow
