@@ -2,7 +2,7 @@
 import { ctx } from './ctx.js';
 import { esc, icon, portrait, bar, toast, pl, watchSound } from './ui.js';
 import { recordAnswer, recordToeic, checkTyped, wordMatch, normalize, shuffle, levelInfo, srsReview, SKILL_LABEL, today } from './logic.js';
-import { speak, speakLines, stopSpeaking, ttsAvailable, sttAvailable, listen, stopListening, finishListening, micByServer, STT_ERRORS, sfx, SOUND_HELP } from './audio.js';
+import { speak, speakLines, stopSpeaking, ttsAvailable, sttAvailable, listen, stopListening, finishListening, micByServer, sttMessage, sfx, SOUND_HELP } from './audio.js';
 import { VOCAB_BY_ID, DECODE_BY_ID } from '../data/codex.js';
 import { DIALOGUES, CHARACTERS, DIALOGUE_ART } from '../data/world.js';
 import { TENSE_BY_ID } from '../data/tenses.js';
@@ -562,7 +562,7 @@ async function doMic(it, btn) {
     evaluateSpeech(it, text, false);
   } catch (e) {
     if (gone()) return;
-    st.textContent = STT_ERRORS[e.message] || 'La reconnaissance vocale a échoué. Réessaie ou utilise la dictée.';
+    st.textContent = sttMessage(e) || 'La reconnaissance vocale a échoué. Réessaie ou utilise la dictée.';
     /* mots entendus mais jamais confirmés par le moteur : au joueur de décider */
     if (e.heard) { cur.heard = e.heard; st.textContent = '« ' + e.heard + ' » · ' + st.textContent; keep.hidden = false; keep.scrollIntoView({ behavior: 'smooth', block: 'nearest' }); }
     if (alt && e.message !== 'aborted') alt.open = true;

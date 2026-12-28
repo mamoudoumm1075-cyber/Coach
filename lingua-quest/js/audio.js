@@ -3,12 +3,13 @@
 
 /* ---------- Serveur voix (facultatif) ---------- */
 let server = null;
-let serverDownUntil = 0;
+let serverDownUntil = 0, sttDownUntil = 0, sttReason = '';
 export let lastServerError = '';
 export function setVoiceServer(url, code) {
   url = String(url || '').trim().replace(/\/+$/, '');
   server = url && code ? { url, code: String(code) } : null;
-  serverDownUntil = 0;
+  serverDownUntil = sttDownUntil = 0;
+  sttReason = '';
   lastServerError = '';
 }
 const serverOn = () => !!server && Date.now() > serverDownUntil;
@@ -24,7 +25,11 @@ async function call(srv, path, opts = {}, ms = 12000) {
   try { r = await fetch(srv.url + path, { ...opts, signal: ab ? ab.signal : undefined, headers: { ...(opts.headers || {}), 'X-LQ-Code': srv.code } }); }
   catch (e) { throw new Error('reseau'); }
   finally { clearTimeout(t); }
-  if (!r.ok) { let e = 'serveur'; try { e = (await r.json()).error || e; } catch (x) { /* rien */ } throw new Error(e); }
+  if (!r.ok) {
+    let o = {};
+    try { o = await r.json() || {}; } catch (x) { /* rien */ }
+    throw Object.assign(new Error(o.error || 'serveur'), { status: o.status });
+  }
   return r;
 }
 /* Test depuis le profil, avec l’adresse et le code tapés (pas encore enregistrés) */
@@ -231,9 +236,9 @@ export async function speakLines(lines, rate) {
 /* ---------- Micro ---------- */
 function browserSTT() { return typeof window !== 'undefined' && !!(window.SpeechRecognition || window.webkitSpeechRecognition); }
 const canRecord = () => typeof window !== 'undefined' && typeof MediaRecorder !== 'undefined' && !!(navigator.mediaDevices && navigator.mediaDevices.getUserMedia);
-export function sttAvailable() { return (serverOn() && canRecord()) || browserSTT(); }
+export function sttAvailable() { return micByServer() || browserSTT(); }
 /* Avec le serveur, on enregistre puis on transcrit : un second appui sur le micro termine la phrase */
-export function micByServer() { return serverOn() && canRecord(); }
+export function micByServer() { return serverOn() && Date.now() > sttDownUntil && canRecord(); }
 
 /* Une seule tâche micro à la fois. Annuler (navigation) n’est pas valider (2e appui). */
 let job = null;
@@ -262,17 +267,26 @@ function micError(e) {
 
 export function listen({ lang = 'en-US', maxMs = 15000, onPhase = () => {} } = {}) {
   const srv = micByServer() ? server : null;
+  if (srv) sttReason = '';
   return withMic(async task => {
     if (srv) {
       try { return await record(task, srv, maxMs, onPhase); }
       catch (e) {
         check(task);
-        if (SERVER_ERRORS[e.message]) { serverFailed(e.message); throw new Error('server'); }
+        if (SERVER_ERRORS[e.message] || ['format', 'taille'].includes(e.message)) {
+          /* Un refus de transcrire ne coupe pas les voix, qui passent par un autre modèle. */
+          if (['elevenlabs', 'limite', 'format', 'taille'].includes(e.message)) sttDownUntil = Date.now() + 120000;
+          else serverFailed(e.message);
+          sttReason = serverDetail(e);
+          throw Object.assign(new Error('server'), { detail: sttReason });
+        }
         throw e;
       }
     }
     try { return await browserListen(task, lang, maxMs, onPhase); }
     catch (e) {
+      /* Le micro du navigateur ne donne rien non plus : rappeler pourquoi le serveur a été mis de côté. */
+      if (sttReason && ['no-start', 'no-speech', 'service-not-allowed', 'network', 'unavailable'].includes(e.message)) e.detail = sttReason;
       if (e.message !== 'audio-capture') throw e;
       onPhase('opening');
       await delay(300);
@@ -480,6 +494,17 @@ async function record(task, srv, maxMs, onPhase) {
   return text.trim();
 }
 
+function serverDetail(e) {
+  if (e.message === 'elevenlabs') {
+    if ([401, 403].includes(e.status)) return 'ElevenLabs refuse la clé pour le micro (code ' + e.status + '). Active « Speech to Text » sur ta clé.';
+    if ([400, 404, 422].includes(e.status)) return 'ElevenLabs refuse la transcription (code ' + e.status + '). Dans Cloudflare, règle STT_MODEL sur scribe_v2.';
+    return 'ElevenLabs n’a pas transcrit ta phrase' + (e.status ? ' (code ' + e.status + ')' : '') + '. Vérifie tes crédits, puis réessaie.';
+  }
+  if (e.message === 'limite') return 'Limite du micro atteinte : attends un peu ou reviens demain. Tu peux répondre par écrit.';
+  if (e.message === 'format' || e.message === 'taille') return 'Le serveur n’a pas accepté l’enregistrement (' + e.message + '). Réessaie avec une phrase courte.';
+  return SERVER_ERRORS[e.message];
+}
+export const sttMessage = e => e.detail || STT_ERRORS[e.message];
 export const STT_ERRORS = {
   'aborted': 'Écoute annulée. Tu peux recommencer.',
   'permission-timeout': 'Autorisation en attente. Vérifie la demande du micro et réessaie.',

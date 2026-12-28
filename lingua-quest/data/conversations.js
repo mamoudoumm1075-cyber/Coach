@@ -19,7 +19,7 @@ function choice(s, pairs) {
   const matches = pairs.filter(([,re]) => re.test(s));
   return matches.length === 1 ? matches[0][0] : matches.length ? '?' : '';
 }
-const drinks = ['coffee','tea','latte','cappuccino','hot chocolate','espresso','orange juice','water'];
+const drinks = ['coffee','tea','latte','cappuccino','hot chocolate','espresso','orange juice','apple juice','water'];
 const menu = drinks.map(name => [name, new RegExp('\\b'+name+'s?\\b')]);
 const drink = s => choice(s, menu);
 const quantity = s => {
@@ -78,7 +78,7 @@ const visit = s => positiveChoice(s, [
 ]);
 const asksLocation = s => /^(?:(?:hi|hello|hey|excuse me|please) )*(?:(?:where is|wheres|where can i (?:get|catch|find)) (?:the |my |a )?train|(?:which|what) (?:platform|track)(?: is (?:the |my )?train)?) (?:to|for)\b/.test(s);
 const phrase = (en, fr, goal, example, words) => ({ en, fr, goal, example, words });
-const money = a => (a.qty||1) * (({coffee:2, tea:2, water:1, 'orange juice':3, 'hot chocolate':3, cappuccino:3, latte:3, espresso:2})[a.drink] + ({small:0,medium:1,large:2})[a.size]);
+const money = a => (a.qty||1) * (({coffee:2, tea:2, water:1, 'orange juice':3, 'apple juice':3, 'hot chocolate':3, cappuccino:3, latte:3, espresso:2})[a.drink] + ({small:0,medium:1,large:2})[a.size]);
 const fare = a => ({London:18, Oxford:14, Brighton:12})[a.city] * (a.ticket === 'return' ? 2 : 1);
 const rail = a => ({London:2, Oxford:4, Brighton:6})[a.city] + (a.time === '11:00' ? 1 : 0);
 const article = noun => /^[aeiou]/i.test(noun) ? 'an ' : 'a ';
@@ -162,7 +162,7 @@ const scenes = {
   cafe: {
     keys:['drink','size','place','pay'],
     prompts:[
-      () => phrase('Morning! What can I get you?', 'Bonjour ! Qu’est-ce que je te sers ?', 'Commande une boisson en anglais.', 'Could I have a coffee, please?', 'one / two · coffee · tea · cappuccino · latte · water · espresso · orange juice · hot chocolate'),
+      () => phrase('Morning! What can I get you?', 'Bonjour ! Qu’est-ce que je te sers ?', 'Commande une boisson en anglais.', 'Could I have a coffee, please?', 'one / two · coffee · tea · cappuccino · latte · water · espresso · orange juice · apple juice · hot chocolate'),
       a => phrase(capital(orderName(a,false,true)) + '. What size would you like?', 'D’accord ! Quelle taille veux-tu ?', 'Choisis une taille.', a.qty===2?'Both medium, please.':'A medium one, please.', 'small · medium · large'),
       a => phrase(capital(orderName(a,true,true)) + '. For here or to go?', 'Sur place ou à emporter ?', 'Dis où tu vas boire ta commande.', 'To go, please.', 'for here · to go'),
       a => phrase('That’ll be £' + money(a) + '. Cash or card?', 'Ça fera ' + money(a) + (money(a)===1?' livre':' livres') + '. Espèces ou carte ?', 'Dis comment tu paies.', 'Can I pay by card?', 'cash · card')
@@ -172,7 +172,7 @@ const scenes = {
       // « without sugar » précise la boisson, ce n’est pas un refus.
       s = s.replace(/ (?:with no|without|and no|no) (?:any )?(?:sugar|milk|ice|cream|foam)\b/g, '');
       if (/\b(?:dont|do not|not|never|no|hate|without)\b/.test(s)) return {};
-      if (key === 'drink' && !/^(?:(?:hi|hello|hey|morning|good morning|yes|please|thanks|well|um|sorry) )*(?:(?:could|can|may) i (?:please )?(?:get|order|have)|(?:id|i would|i d) (?:really )?(?:like|love)|i (?:want|need|would like to order)|ill (?:take|have|get)|i will (?:take|have|get)|give me|a |an |one |two |1 |2 |some |cup of |just |(?:small|medium|large|regular|coffee|tea|latte|cappuccino|water|espresso|orange juice|hot chocolate)\b)/.test(s)) return {};
+      if (key === 'drink' && !/^(?:(?:hi|hello|hey|morning|good morning|yes|please|thanks|well|um|sorry) )*(?:(?:could|can|may) i (?:please )?(?:get|order|have)|(?:id|i would|i d) (?:really )?(?:like|love)|i (?:want|need|would like to order)|ill (?:take|have|get)|i will (?:take|have|get)|give me|a |an |one |two |1 |2 |some |cup of |just |(?:small|medium|large|regular|coffee|tea|latte|cappuccino|water|espresso|orange juice|apple juice|hot chocolate)\b)/.test(s)) return {};
       const qty=quantity(s);
       if (!qty || /\b(?:or|and) (?:one|two|1|2|another)\b/.test(s)) return {};
       const values = {drink:drink(s),size:size(s),place:place(s),pay:pay(s)};
@@ -274,7 +274,7 @@ export function turn(id, facts) {
 export function respond(id, facts, raw) {
   const scene=scenes[id], current=turn(id,facts);
   if(current.done) return {done:true};
-  const text=raw.trim().slice(0,240), s=clean(text).replace(/\b(?:leo|marcus|nora|priya)\b ?/g,'').trim();
+  const text=raw.trim().slice(0,240), s=clean(text).replace(/\b(?:leo|marcus|nora|priya)\b ?/g,'').replace(/\bappel\b/g,'apple').trim();
   if (/^(?:sorry |please )?(?:(?:could|can|would) you (?:please )?)?(?:repeat(?: that| it)?|say that again|pardon|sorry|i didnt understand)(?: please)?$/.test(s)) return {retry:'Je te répète la question plus lentement.',repeat:true};
   let read;
   if (id==='cafe' && current.key==='drink' && wantsMenu(s)) {
@@ -292,6 +292,10 @@ export function respond(id, facts, raw) {
   if (Object.keys(facts).some(key=>read[key] && read[key]!==facts[key]))
     return {retry:'Tu as changé un détail. Reviens à la réponse précédente avec la flèche ou recommence la scène.'};
   if (read[current.key]==='?') return {retry:'J’ai compris plusieurs possibilités. Choisis-en une.'};
+  // Boisson absente de la carte ou mal écrite : le dire, au lieu de prétendre ne pas comprendre la phrase.
+  if (id==='cafe' && current.key==='drink' && !read.drink && !/\b(?:dont|not|never|no|hate|without)\b/.test(s)
+    && /\b(?:have|get|like|want|take|order|need) (?:a|an|some|one|two|the|\d+) (?!drink\b)\w/.test(s))
+    return {retry:'Je n’ai pas reconnu cette boisson. À la carte : '+drinks.join(', ')+'.'};
   if (!read[current.key]) return {retry:'Je n’ai pas compris ta réponse. Essaie une phrase plus simple ou ouvre l’indice.'};
   const next={...facts}, added={};
   if(id==='cafe') {
