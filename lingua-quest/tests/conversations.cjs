@@ -25,7 +25,7 @@ const BASE=process.argv[2]?'file://'+process.argv[2]:process.env.BASE||'http://1
  const open=async k=>{await p.click('a[href="#/conversation/'+k+'"]');await p.waitForSelector('#talk-answer')};
  const noWide=async()=>assert.ok(await p.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth+1));
  await p.goto(BASE);await p.click('text=Essayer une conversation');await p.waitForSelector('.talk-menu');
- assert.equal(await p.locator('.talk-destination').count(),3);
+ assert.equal(await p.locator('.talk-destination').count(),5);
  await noWide(); await open('cafe');await click('hint');await click('translate');
  assert.ok(await p.isVisible('#talk-tip'));assert.ok(await p.isVisible('#talk-fr'));
  await send('<img src=x onerror=alert()>');
@@ -71,6 +71,18 @@ const BASE=process.argv[2]?'file://'+process.argv[2]:process.env.BASE||'http://1
  assert.deepEqual([current.xp,current.streak,current.skills.speaking],before);
  assert.deepEqual(current.souvenirs,{chantier:true}); assert.ok(!JSON.stringify(current).includes('very noisy'));
  console.log('ok · chantier, souvenir après rechargement, XP, série et oral intacts, aucune réplique dans la sauvegarde');
+ await p.click('.talk-back');await noWide();await open('fournisseur');
+ for(const x of ['I need twelve air filters.', 'Thursday please.', 'Could you call me back?']) await send(x);
+ await p.waitForSelector('.talk-pass');assert.match(await p.textContent('.talk-pass'),/Thursday · £96/);await noWide();
+ console.log('ok · demande de devis pour douze filtres, livraison et montant');
+ await p.click('.talk-back');await open('reunion');
+ for(const x of ['The fans','We’re not on schedule','Can you confirm the delivery?','The site manager will handle it.']) await send(x);
+ await p.waitForSelector('.talk-pass');assert.match(await p.textContent('.talk-pass'),/Site manager/);await noWide();
+ await p.reload();await p.waitForSelector('#talk-answer');
+ const after=await p.evaluate(()=>__LQ.ctx.S);
+ assert.deepEqual(after.souvenirs,{chantier:true,fournisseur:true,reunion:true});
+ assert.deepEqual([after.xp,after.streak,after.skills.speaking],before);
+ console.log('ok · compte rendu, trois souvenirs après rechargement et points inchangés');
  assert.deepEqual(errors,[]); console.log('ok · aucune exception JavaScript');
  }finally{await b.close()}
 })().catch(err=>{console.error(err);process.exitCode=1});

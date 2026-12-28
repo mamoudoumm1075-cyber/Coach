@@ -128,7 +128,7 @@ export function sanitize(o) {
   };
   if ('souvenirs' in o) {
     s.souvenirs = {};
-    for (const id of ['cafe','gare','chantier']) if (o.souvenirs?.[id] === true) s.souvenirs[id] = true;
+    for (const id of ['cafe','gare','chantier','fournisseur','reunion']) if (o.souvenirs?.[id] === true) s.souvenirs[id] = true;
   }
   const sk = isObj(o.skins) ? o.skins : {};
   const owned = ['recrue', ...(Array.isArray(sk.owned) ? sk.owned.filter(x => typeof x === 'string' && x !== 'recrue') : [])];

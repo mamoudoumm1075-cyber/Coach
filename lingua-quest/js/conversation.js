@@ -14,8 +14,8 @@ const photo = place => `<img alt="" src="${place.art}" decoding="async">`;
 export function conversationLink() {
   const count = PLACES.filter(p=>earned(p.id)).length;
   return `<a class="chat-link" href="#/conversation">
-    <span class="chat-faces">${PLACES.map(photo).join('')}</span>
-    <span><b>Conversations</b><small>${count ? count+' / 3 souvenirs' : 'Café, gare et chantier'}</small></span>
+    <span class="chat-faces">${PLACES.slice(0,3).map(photo).join('')}</span>
+    <span><b>Conversations</b><small>${count ? count+' / '+PLACES.length+' souvenirs' : 'Vie quotidienne et chantier'}</small></span>
     ${icon('chevron',19)}</a>`;
 }
 
@@ -25,7 +25,7 @@ export function conversationHTML(id) {
   const count = PLACES.filter(p=>earned(p.id)).length;
   return `<section class="talk-menu">
     <div class="talk-tools"><a href="#/${ctx.S.hero?'learn':'welcome'}">${icon('back',17)} Retour</a>
-      ${ctx.S.hero?`<span>${icon('star',15)} ${count} / 3 souvenirs</span>`:'<span>Essai libre</span>'}</div>
+      ${ctx.S.hero?`<span>${icon('star',15)} ${count} / ${PLACES.length} souvenirs</span>`:'<span>Essai libre</span>'}</div>
     <h1 class="display sm">Conversations</h1>
     <p>Réponds en anglais avec tes mots, au micro ou au clavier. Chaque personnage a quatre choses à comprendre.</p>
     ${PLACES.map((p,i)=>`<a href="#/conversation/${p.id}" style="--accent:${p.color}" class="talk-destination">
@@ -66,7 +66,7 @@ export function mountConversation(id) {
   const header = q => `<header class="talk-head">
     <a href="#/conversation" class="talk-back" aria-label="Retour aux conversations">${icon('back')}</a>
     <span>${place.title}</span>
-    <div class="talk-steps" aria-label="${Object.keys(facts).length} éléments compris sur 4">
+    <div class="talk-steps" aria-label="${place.labels.filter((_,i)=>q.done || i<q.index).length} éléments compris sur 4">
       ${place.labels.map((_,n)=>`<i class="${n===q.index?'now':n < (q.index??4)?'done':''}"></i>`).join('')}
     </div>
   </header>`;
@@ -161,7 +161,7 @@ export function mountConversation(id) {
     $('audio')?.pause();
     const g=++generation;
     const rate=ctx.S.settings.rate;
-    const ok=await speak(text,{slot:place.id==='chantier'?0:1,rate:slow?Math.min(0.75,rate*0.8):rate});
+    const ok=await speak(text,{slot:place.id==='chantier'||place.id==='reunion'?0:1,rate:slow?Math.min(0.75,rate*0.8):rate});
     if(g===generation && ok===false && !$('#talk-status')?.textContent) message('Audio indisponible. La phrase reste affichée.');
   }
   function busy(mode) {
