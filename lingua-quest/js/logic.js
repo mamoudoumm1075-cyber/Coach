@@ -102,7 +102,8 @@ export function sanitize(o) {
     ...base.toeic, ...t,
     parts: cleanMap(t.parts, cleanStat),
     tests: (Array.isArray(t.tests) ? t.tests : []).filter(x => isObj(x) && num(x.total) > 0).map(x => ({ ...x, ok: num(x.ok), total: num(x.total), seconds: num(x.seconds), parts: isObj(x.parts) ? x.parts : {} })),
-    drills: num(t.drills)
+    drills: num(t.drills),
+    historyIds: Array.isArray(t.historyIds) ? t.historyIds.filter(id => typeof id === 'string' && id.length < 60).slice(-160) : []
   };
   s.skills = { ...base.skills };
   for (const k of SKILLS) { const v = cleanStat(o.skills && o.skills[k]); if (v) s.skills[k] = { attempts: v.attempts, correct: v.correct, recent: v.recent }; }

@@ -140,18 +140,41 @@ function pickItems(pool, S, count) {
   const ordered = shuffle(src).sort((a, b) => (seenOk.has(b.id) ? 1 : 0) - (seenOk.has(a.id) ? 1 : 0));
   return ordered.slice(0, count);
 }
-export function toeicItems(S, parts, count) {
-  const out = [];
-  const remaining = new Set();
-  for (let k = 0; k < count; k++) {
-    const order = [weakestPart(S, parts), ...shuffle(parts)];
-    for (const p of order) {
-      const pool = TOEIC.filter(i => i.part === p && !out.includes(i) && i.diff <= S.difficulty + 1);
-      if (pool.length) { out.push(shuffle(pool)[0]); break; }
-      remaining.add(p);
+/* Le décompte porte sur la photo, même pour les deux questions d’un ancien visuel.
+   Les identifiants courts restent compatibles avec la version HTML qui incorpore les images. */
+export function rememberToeic(S, it) {
+  if (!it || !it.part) return;
+  const ids = S.toeic.historyIds || [];
+  S.toeic.historyIds = [...ids.filter(id => id !== it.id), it.id].slice(-160);
+}
+
+export function toeicItems(S, parts, count, previous = []) {
+  const out = [], seen = new Set(previous.map(i => i.id));
+  const images = new Set(previous.map(i => i.img).filter(Boolean));
+  const last = new Map(), lastImg = new Map();
+  (S.toeic.historyIds || []).forEach((id, rank) => {
+    last.set(id, rank);
+    if (ITEMS[id]?.img) lastImg.set(ITEMS[id].img, rank);
+  });
+  const rank = it => (it.img ? lastImg.get(it.img) : last.get(it.id)) ?? -1;
+  const pool = shuffle(TOEIC.filter(i => parts.includes(i.part) && !seen.has(i.id)));
+  const difficulty = i => Math.max(0, i.diff - S.difficulty - 1);
+  pool.sort((a, b) => difficulty(a) - difficulty(b) || rank(a) - rank(b)
+    || (last.get(a.id) ?? -1) - (last.get(b.id) ?? -1));
+  /* À chaque tour, servir une fois chaque partie avant de revenir au point faible. */
+  while (out.length < count) {
+    const before = out.length;
+    const weak = weakestPart(S, shuffle(parts));
+    for (const p of [weak, ...shuffle(parts.filter(p => p !== weak))]) {
+      const i = pool.findIndex(it => it.part === p && (!it.img || !images.has(it.img)));
+      if (i < 0) continue;
+      const [it] = pool.splice(i, 1);
+      if (it.img) images.add(it.img);
+      out.push(it);
+      if (out.length === count) break;
     }
+    if (before === out.length) break;
   }
-  if (out.length < count) out.push(...shuffle(TOEIC.filter(i => parts.includes(i.part) && !out.includes(i))).slice(0, count - out.length));
   /* alterne écoute / lecture */
   const L = out.filter(i => i.skill === 'listening'), R = out.filter(i => i.skill !== 'listening');
   const mixed = [];
@@ -194,11 +217,13 @@ export function recallCards(S, max = 5, min = 3) {
 
 /* Session quotidienne d’environ 20 minutes : réactivation 2 min, donjon TOEIC 7 min, épreuve orale 8 min, bilan 3 min */
 export function dailyCards(S) {
-  const cards = [{ kind: 'stage', title: 'Réactivation', mins: 2, text: 'Retrouve le sens de mots déjà vus, sans regarder la réponse tout de suite.' }];
-  cards.push(...recallCards(S, 5, 3));
-  cards.push({ kind: 'stage', title: 'Donjon du TOEIC', mins: 7, text: 'Écoute et lecture au format TOEIC, en alternance. Les parties où tu es le plus faible passent en premier.' });
-  for (const it of toeicItems(S, PART_IDS, 7)) cards.push({ kind: 'item', item: it });
-  cards.push({ kind: 'stage', title: 'Épreuve orale', mins: 8, text: 'Écoute, répète, puis réponds avec tes propres mots.' });
+  const review = recallCards(S, 5, 3);
+  const fresh = review.every(c => c.kind === 'learn');
+  const cards = [{ kind: 'stage', art: 'img/scene-lanternes.webp', title: fresh ? 'Premiers mots' : 'Réactivation', mins: 2,
+    text: fresh ? 'Découvre ces mots et écoute chaque exemple.' : 'Retrouve le sens de mots déjà vus, puis vérifie ta réponse.' }, ...review];
+  cards.push({ kind: 'stage', art: 'img/scene-tour.webp', title: 'Donjon du TOEIC', mins: 7, text: 'Écoute et lecture au format TOEIC, en alternance. Une question par partie, pour travailler les sept formats.' });
+  for (const it of toeicItems(S, PART_IDS, 7, review.map(c => c.item).filter(Boolean))) cards.push({ kind: 'item', item: it });
+  cards.push({ kind: 'stage', art: 'img/scene-studio.webp', title: 'Épreuve orale', mins: 8, text: 'Écoute, répète, puis réponds avec tes propres mots.' });
   for (const it of oralItems(S, 4)) cards.push({ kind: 'item', item: it });
   return cards;
 }

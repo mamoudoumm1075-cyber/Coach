@@ -18,7 +18,7 @@ async function answerCard(page, good) {
   if (card.kind === 'recall') { await click('[data-act="reveal"]'); await click(`[data-act="grade"][data-g="${good ? 'ok' : 'ko'}"]`); return true; }
   if (card.kind === 'dialogue') {
     for (let k = 0; k < 30; k++) {
-      const choice = page.locator('#play [data-act="dlgChoice"]:not([disabled])');
+      const choice = page.locator('#play [data-act="dlgChoice"][data-j="0"]:not([disabled])');
       if (await choice.count()) { await choice.first().click(); continue; }
       const nxt = page.locator('#play [data-act="dlgNext"]');
       if (await nxt.count()) { await nxt.click(); continue; }

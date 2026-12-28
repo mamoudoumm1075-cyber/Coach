@@ -1,11 +1,18 @@
 /* Lingua Quest hors ligne. Réseau d’abord (pour recevoir les mises à jour), cache si hors ligne.
    Change VERSION à chaque mise à jour des fichiers. Ne touche qu’aux caches « lingua-quest- ». */
-const VERSION = 'lingua-quest-v14';
+const VERSION = 'lingua-quest-v15';
 const FILES = [
   './', 'index.html', 'style.css', 'manifest.webmanifest', 'icon.svg', 'icon-192.png', 'icon-512.png',
   'js/app.js', 'js/logic.js', 'js/ctx.js', 'js/ui.js', 'js/audio.js', 'js/content.js', 'js/play.js', 'js/codexview.js',
   'data/codex.js', 'data/tenses.js', 'data/toeic.js', 'data/world.js',
   'sons/son-juste.mp3', 'sons/son-faux.mp3', 'sons/son-combo.mp3', 'sons/son-victoire.mp3', 'sons/son-temps.mp3', 'sons/son-micro.mp3',
+  'img/photo-banc.webp', 'img/photo-filtre.webp', 'img/photo-fleurs.webp',
+  'img/photo-four.webp', 'img/photo-livres.webp', 'img/photo-mesure.webp',
+  'img/photo-plans.webp', 'img/photo-port.webp', 'img/photo-quai.webp',
+  'img/photo-serre.webp', 'img/photo-serveurs.webp', 'img/photo-velo.webp',
+  'img/scene-eveil.webp', 'img/scene-lanternes.webp', 'img/scene-leo.webp',
+  'img/scene-marcus.webp', 'img/scene-matin.webp', 'img/scene-ombre.webp',
+  'img/scene-priya.webp', 'img/scene-studio.webp', 'img/scene-tour.webp',
   'img/titre.webp', 'img/carte.webp', 'img/heros-toi.webp', 'img/combattant.webp', 'img/stratege.webp', 'img/explorateur.webp', 'img/technicien.webp', 'img/cafe.webp',
   'img/boss-1.webp', 'img/boss-2.webp', 'img/boss-3.webp', 'img/boss-4.webp', 'img/boss-5.webp', 'img/boss-6.webp',
   'img/photo-bureau.webp', 'img/photo-livraison.webp', 'img/photo-restaurant.webp', 'img/photo-chantier.webp',

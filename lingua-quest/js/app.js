@@ -5,7 +5,7 @@ import { esc, icon, heroMedal, heroPortrait, bar, toast, pl, gauge, watchSound }
 import { startRun, isRunning, currentCard } from './play.js';
 import { codexHTML, wordListHTML, tenseHTML, handleCodexAct, openWordSheet, closeSheet } from './codexview.js';
 import * as C from './content.js';
-import { ttsAvailable, sttAvailable, setSound, speak, voiceCount, setVoiceServer, pingServer, voiceMode, lastServerError, SERVER_ERRORS, SOUND_HELP, sfx } from './audio.js';
+import { ttsAvailable, sttAvailable, setSound, speak, voiceCount, setVoiceServer, pingServer, voiceMode, lastServerError, SERVER_ERRORS, SOUND_HELP, sfx, stopListening, testInput, micByServer, STT_ERRORS } from './audio.js';
 import { CHAPTERS, CLASS_INFO, COSMETICS, BADGES, QUEST_CATS, PLACEMENT_AREAS, PORTRAITS, PORTRAIT_BY_ID, CHAPTER_ART, DIALOGUE_ART, BOSS_HUE, BOSS_ART, DIALOGUES, SKINS, SKIN_BY_ID, ARENA, ARENA_QUESTIONS } from '../data/world.js';
 import { TENSES, TENSE_BY_ID } from '../data/tenses.js';
 import { PARTS, PART_IDS, TOEIC_BY_ID } from '../data/toeic.js';
@@ -207,6 +207,12 @@ function runDaily() {
       if (sum.reason === 'quit') return { title: 'Session interrompue', text: 'Elle ne compte pas pour ta série. Tes réponses sont gardées.' };
       const d = L.today();
       const day = s.days[d] || (s.days[d] = { mins: 0, xp: 0, done: false });
+      const produced = sum.results.filter(r => r.written || (r.skill === 'speaking' && !r.skipped));
+      if (!produced.length) return {
+        title: 'Session partielle', text: 'Tes réponses sont gardées. L’épreuve orale a été passée en entier.',
+        next: { label: 'Entraînement oral', route: 'oral' }
+      };
+      const spoken = produced.filter(r => !r.written).length;
       const wasDone = day.done;
       day.done = true;
       const st = L.completeDay(s, d);
@@ -216,7 +222,7 @@ function runDaily() {
       const rewards = [];
       if (!wasDone) { s.xp += 30; rewards.push('Session complète : +30 XP'); }
       rewards.push('Série : ' + pl(st.count, 'jour') + (st.joker ? ' (joker de la semaine utilisé)' : ''));
-      return { title: 'Session du jour terminée', text: 'Réactivation, donjon du TOEIC, épreuve orale : c’est fait.', win: true, rewards, next: nextMission() };
+      return { title: 'Session du jour terminée', text: spoken ? 'Réponses au micro · ' + spoken : 'Expression travaillée au clavier. L’oral reste à pratiquer.', win: true, rewards, next: nextMission() };
     }
   });
 }
@@ -923,6 +929,36 @@ function voiceStatusRows() {
   return '';
 }
 
+async function showInputTest(b) {
+  const out = document.getElementById('inputMessage');
+  const level = document.getElementById('inputLevel');
+  if (b.dataset.busy) { stopListening(); return; }
+  b.dataset.busy = '1';
+  const old = b.innerHTML;
+  b.textContent = 'Arrêter le test';
+  out.textContent = 'Ouverture du micro…';
+  let active = false;
+  try {
+    const peak = await testInput(value => {
+      if (!active) {
+        active = true;
+        out.textContent = 'Parle pendant quatre secondes. Regarde si la barre bouge.';
+        level.hidden = false;
+      }
+      level.value = value;
+    });
+    out.textContent = peak > 0.003
+      ? 'Du son arrive au micro. Essaie une phrase. Si les mots restent absents, utilise la dictée du clavier en anglais ou teste le jeu dans Safari.'
+      : 'Signal faible ou absent. Vérifie le micro autorisé, les écouteurs connectés et réessaie.';
+  } catch (e) {
+    out.textContent = e.message === 'aborted' ? 'Test arrêté.' : STT_ERRORS[e.message] || 'Test indisponible sur cet appareil.';
+  } finally {
+    delete b.dataset.busy;
+    b.innerHTML = old;
+    level.hidden = true;
+  }
+}
+
 V.oral = () => {
   const tts = ttsAvailable(), stt = sttAvailable();
   return `<section class="page"><h1 class="display sm">Entraînement oral</h1>
@@ -930,8 +966,11 @@ V.oral = () => {
     <section class="card"><h3>Sur cet appareil</h3>
       ${voiceStatusRows()}
       <div class="row"><span>Écoute des phrases</span><b class="${tts ? 'ok-t' : 'ko-t'}">${tts ? (voiceMode() === 'elevenlabs' ? 'Voix ElevenLabs' : 'Voix du navigateur' + (voiceCount() ? ' · ' + pl(voiceCount(), 'voix anglaise', 'voix anglaises') : '')) : 'Indisponible'}</b></div>
-      <div class="row"><span>Micro (reconnaissance vocale)</span><b class="${stt ? 'ok-t' : 'ko-t'}">${stt ? (voiceMode() === 'elevenlabs' ? 'ElevenLabs' : 'Navigateur') : 'Indisponible : mode texte'}</b></div>
+      <div class="row"><span>Micro (reconnaissance vocale)</span><b class="${stt ? 'ok-t' : 'ko-t'}">${stt ? (micByServer() ? 'ElevenLabs' : 'Navigateur') : 'Indisponible : mode texte'}</b></div>
       <p class="hint">La reconnaissance vocale vérifie les mots compris. Elle n’analyse pas ton accent : Lingua Quest ne prétend pas le noter. ${stt ? '' : 'Sur iPhone, elle peut ne pas marcher dans l’appli installée : essaie dans Safari.'}</p>
+      <button class="btn ghost" data-act="testInput">${icon('mic', 18)} Tester le micro · 4 s</button>
+      <progress id="inputLevel" max="1" value="0" hidden aria-label="Signal du micro"></progress>
+      <p role="status" id="inputMessage" class="hint">Le test mesure le niveau sonore sur cet appareil. Rien n’est enregistré ni envoyé.</p>
       ${tts ? `<button class="btn ghost" data-act="testVoice">${icon('speaker', 18)} Tester le son</button>` : ''}
       <p class="hint">${esc(SOUND_HELP)}</p></section>
     <article class="card"><h3>Séance orale</h3><p>6 exercices : écouter, répéter, construire une phrase, répondre librement.</p><button class="btn primary" data-act="oralRun">${icon('mic', 18)} Commencer</button></article>
@@ -1052,7 +1091,8 @@ function onAction(act, b) {
     }
     case 'replayDialogue': return startRun([{ kind: 'dialogue', id: b.dataset.id }], { mode: 'replay', title: 'Dialogue', onDone: () => ({ title: 'Scène rejouée', next: { label: 'Autres dialogues', route: 'dialogues' } }) });
     case 'oralRun': return simpleRun(C.oralItems(s, 6).map(item => ({ kind: 'item', item })), 'Séance orale', 'oral');
-    case 'testVoice': sfx('ok'); return speak('Hello! Welcome to Halden City.', { rate: s.settings.rate }).then(ok => { if (ok !== null) toast(ok === true ? 'Son : OK, la voix a bien été lue.' : SOUND_HELP); });
+    case 'testInput': return showInputTest(b);
+    case 'testVoice': stopListening(); sfx('ok'); return speak('Hello! Welcome to Halden City.', { rate: s.settings.rate }).then(ok => { if (ok !== null) toast(ok === true ? 'Son : OK, la voix a bien été lue.' : SOUND_HELP); });
     case 'toeicPart': { const p = +b.dataset.p; return simpleRun(C.toeicItems(s, [p], 5).map(item => ({ kind: 'item', item })), PARTS[p].name, 'toeic'); }
     case 'toeicTest': return runToeicTest(b.dataset.k || 'mini');
     case 'drill': return drillPart(+b.dataset.p);
@@ -1173,9 +1213,11 @@ document.getElementById('app').addEventListener('click', e => {
 });
 document.addEventListener('change', e => { if (e.target.matches('input[data-act="importFile"]')) importFile(e.target); });
 document.addEventListener('keydown', e => { if (e.key === 'Escape' && !document.getElementById('sheet').hidden) closeSheet(); });
-window.addEventListener('hashchange', () => { closeSheet(); render(); });
+window.addEventListener('hashchange', () => { stopListening(); closeSheet(); render(); });
 /* anciens Safari (iOS 13) : addListener au lieu d’addEventListener */
 try { const mq = matchMedia('(prefers-color-scheme: light)'); mq.addEventListener ? mq.addEventListener('change', applyTheme) : mq.addListener(applyTheme); } catch (e) { /* rien */ }
+/* demande au navigateur de ne pas effacer la sauvegarde pour faire de la place (sans effet s’il refuse) */
+if (ctx.S.hero) try { navigator.storage?.persist?.().catch(() => {}); } catch (e) { /* rien */ }
 /* appli fermée brutalement ou mise en arrière-plan : dernier enregistrement */
 window.addEventListener('pagehide', save);
 document.addEventListener('visibilitychange', () => { if (document.hidden) save(); });

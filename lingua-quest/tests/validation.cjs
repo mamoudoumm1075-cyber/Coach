@@ -99,10 +99,12 @@ const answered = page => page.locator('#play [data-act="continue"], #play [data-
   await page.evaluate(t => { window.__v.say = t; window.__v.stopped = 0; window.__v.micMode = 'voix'; }, it.target || it.model.split(' / ')[0]);
   const t0 = Date.now();
   await page.click('#play [data-act="mic"]');
+  /* la consigne s’affiche quand le micro est réellement ouvert, plus au moment de l’appui */
+  await page.waitForFunction(() => /appuie de nouveau/.test(document.getElementById('micState').textContent), null, { timeout: 2000 }).catch(() => {});
   check(/appuie de nouveau/.test(await page.textContent('#micState')), 'micro serveur : consigne « appuie de nouveau quand tu as fini »');
   await page.waitForSelector('#play [data-act="continue"], #play [data-act="endNow"]', { timeout: 12000 }).catch(() => {});
   const secs = ((Date.now() - t0) / 1000).toFixed(1);
-  check(await answered(page) > 0, 'micro serveur : arrêt automatique après 1,5 s de silence, puis transcription (' + secs + ' s)');
+  check(await answered(page) > 0, 'micro serveur : arrêt automatique après 2,3 s de silence, puis transcription (' + secs + ' s)');
   check((await V()).stopped >= 1, 'micro serveur : la piste du micro est libérée (' + (await V()).stopped + ' piste arrêtée)');
   await page.click('#play [data-act="continue"], #play [data-act="endNow"]');
 

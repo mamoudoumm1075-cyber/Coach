@@ -60,7 +60,8 @@ function setSession(type) {
 function setPlayback() { if (!micActive) setSession('playback'); }
 function micStart(type = 'play-and-record') { micActive = true; setSession(type); }
 function micEnd() { micActive = false; setPlayback(); }
-export function unlockAudio() {
+export function unlockAudio(event) {
+  if (micActive || event?.target?.closest?.('[data-act="mic"], [data-act="testInput"]')) return;
   setPlayback();
   const c = audioCtx();
   if (c && c.state !== 'running') c.resume().catch(() => {});
@@ -74,6 +75,7 @@ export function unlockAudio() {
   if (browserTTS()) try { const u = new SpeechSynthesisUtterance(' '); u.volume = 0; window.speechSynthesis.speak(u); } catch (e) { /* rien */ }
 }
 if (typeof window !== 'undefined') {
+  window.addEventListener('pagehide', () => { stopSpeaking(); stopListening(); });
   setPlayback();
   for (const ev of ['pointerdown', 'touchend', 'keydown']) window.addEventListener(ev, unlockAudio, true);
   /* appli quittée ou téléphone verrouillé : on coupe la voix et le micro (sinon Safari les laisse bloqués au retour) */
@@ -233,118 +235,244 @@ export function sttAvailable() { return (serverOn() && canRecord()) || browserST
 /* Avec le serveur, on enregistre puis on transcrit : un second appui sur le micro termine la phrase */
 export function micByServer() { return serverOn() && canRecord(); }
 
-let current = null;
-export function listen({ lang = 'en-US', maxMs = 15000, onPhase } = {}) {
-  if (micByServer()) {
-    return record({ maxMs, onPhase }).catch(e => {
-      if (SERVER_ERRORS[e.message]) { serverFailed(e.message); throw new Error('server'); }
-      throw e;
-    });
-  }
-  /* iOS : « audio-capture » si la session audio n’a pas encore basculé ; on réessaie une fois en mode automatique */
-  return browserListen(lang, maxMs).catch(e => {
-    if (e.message !== 'audio-capture') throw e;
-    return new Promise(r => setTimeout(r, 300)).then(() => browserListen(lang, maxMs, 'auto'));
+/* Une seule tâche micro à la fois. Annuler (navigation) n’est pas valider (2e appui). */
+let job = null;
+export function stopListening() { job?.cancel(); }
+export function finishListening() { job?.finish?.(); }
+async function withMic(fn) {
+  stopListening();
+  stopSpeaking();
+  const task = { cancelled: false, cancel() {
+    this.cancelled = true;
+    this.abort?.();
+  } };
+  job = task;
+  micStart();
+  try { return await fn(task); }
+  finally { if (job === task) { job = null; micEnd(); } }
+}
+const cancelled = () => new Error('aborted');
+function check(task) { if (task.cancelled) throw cancelled(); }
+const delay = ms => new Promise(resolve => setTimeout(resolve, ms));
+function micError(e) {
+  if (['NotAllowedError', 'SecurityError'].includes(e.name)) return new Error('not-allowed');
+  if (['NotFoundError', 'OverconstrainedError'].includes(e.name)) return new Error('audio-capture');
+  return new Error('mic-busy');
+}
+
+export function listen({ lang = 'en-US', maxMs = 15000, onPhase = () => {} } = {}) {
+  const srv = micByServer() ? server : null;
+  return withMic(async task => {
+    if (srv) {
+      try { return await record(task, srv, maxMs, onPhase); }
+      catch (e) {
+        check(task);
+        if (SERVER_ERRORS[e.message]) { serverFailed(e.message); throw new Error('server'); }
+        throw e;
+      }
+    }
+    try { return await browserListen(task, lang, maxMs, onPhase); }
+    catch (e) {
+      if (e.message !== 'audio-capture') throw e;
+      onPhase('opening');
+      await delay(300);
+      check(task);
+      setSession('auto');
+      return browserListen(task, lang, maxMs, onPhase);
+    }
   });
 }
 
-function browserListen(lang, maxMs, session = 'play-and-record') {
+function browserListen(task, lang, maxMs, onPhase) {
   return new Promise((resolve, reject) => {
     const R = window.SpeechRecognition || window.webkitSpeechRecognition;
     if (!R) return reject(new Error('unavailable'));
     const rec = new R();
     rec.lang = lang;
-    rec.interimResults = false;
+    rec.interimResults = true;
     rec.maxAlternatives = 1;
     rec.continuous = false;
-    let text = '', done = false;
-    const finish = (err) => { if (done) return; done = true; clearTimeout(timer); current = null; micEnd(); err ? reject(err) : resolve(text.trim()); };
-    rec.onresult = e => { for (const r of e.results) text += ' ' + r[0].transcript; };
-    rec.onerror = e => finish(new Error(e.error || 'error'));
-    rec.onend = () => finish(text.trim() ? null : new Error('no-speech'));
-    const timer = setTimeout(() => {
-      try { rec.stop(); } catch (e) { /* rien */ }
-      /* certains navigateurs n’annoncent jamais la fin : on libère le micro quoi qu’il arrive */
-      setTimeout(() => { try { rec.abort(); } catch (e) { /* rien */ } finish(text.trim() ? null : new Error('no-speech')); }, 3000);
-    }, maxMs);
-    current = () => { try { rec.stop(); } catch (e) { finish(text.trim() ? null : new Error('no-speech')); } };
-    micStart(session);
-    try { rec.start(); } catch (e) { finish(e); }
+    let done = false, started = false, ended = false, text = '', lastText = '', timeout, guard;
+    function finish(reason, abort = false) {
+      if (done) return;
+      done = true;
+      clearTimeout(timeout);
+      clearTimeout(guard);
+      task.abort = task.finish = null;
+      rec.onresult = rec.onend = rec.onerror = rec.onstart = rec.onaudiostart = rec.onspeechstart = null;
+      if (abort) try { rec.abort(); } catch {}
+      if (reason) reject(new Error(reason));
+      else if (text) resolve(text);
+      /* Safari iOS peut ne jamais marquer un résultat « final » : si l’écoute a été terminée (2e appui, délai), les derniers mots comptent */
+      else if (lastText && ended) resolve(lastText);
+      else reject(Object.assign(new Error(lastText ? 'partial' : started ? 'no-speech' : 'no-start'), { heard: lastText }));
+    }
+    task.abort = () => finish('aborted', true);
+    task.finish = () => {
+      if (done || guard) return;
+      ended = true;
+      onPhase('transcription');
+      guard = setTimeout(() => finish(null, true), 2000);
+      try { rec.stop(); } catch { finish(null, true); }
+    };
+    rec.onstart = () => { if (!started) onPhase('ready'); };
+    rec.onaudiostart = () => { started = true; onPhase('listening'); };
+    rec.onspeechstart = () => { started = true; onPhase('voice'); };
+    rec.onresult = e => {
+      /* Une hypothèse remplace la précédente. Safari peut fournir une liste non itérable. */
+      const list = Array.from(e.results || []);
+      lastText = list.map(r => r[0]?.transcript || '').join(' ').trim();
+      text = list.every(r => r.isFinal !== false) ? lastText : '';
+      if (lastText) onPhase('words', lastText);
+      if (text && !guard) { ended = true; guard = setTimeout(() => finish(null, true), 1500); }
+    };
+    rec.onerror = e => finish(e.error || 'error');
+    rec.onend = () => finish();
+    timeout = setTimeout(task.finish, maxMs);
+    try { rec.start(); } catch (e) { finish(micError(e).message); }
   });
 }
 
-async function record({ maxMs, onPhase }) {
-  let stream;
-  micStart();
-  try { stream = await navigator.mediaDevices.getUserMedia({ audio: true }); }
-  catch (e) {
-    /* deuxième essai : iOS peut refuser tant que la session audio n’a pas basculé */
-    try { await new Promise(r => setTimeout(r, 300)); setSession('auto'); stream = await navigator.mediaDevices.getUserMedia({ audio: true }); }
-    catch (e2) {
-      micEnd();
-      const n = (e2 && e2.name) || (e && e.name);
-      throw new Error(n === 'NotAllowedError' || n === 'SecurityError' ? 'not-allowed' : n === 'NotFoundError' || n === 'OverconstrainedError' ? 'audio-capture' : 'mic-busy');
+/* Arrêter aussi un flux accordé après l’expiration de la demande d’autorisation. */
+const release = stream => stream?.getTracks().forEach(t => t.stop());
+async function openStream(task) {
+  if (!navigator.mediaDevices?.getUserMedia) throw new Error('unavailable');
+  let timer, closed = false;
+  const deadline = new Promise((_, reject) => {
+    timer = setTimeout(() => reject(new Error('permission-timeout')), 18000);
+    task.abort = () => reject(cancelled());
+  });
+  const request = async () => {
+    let stream;
+    try { stream = await navigator.mediaDevices.getUserMedia({ audio: true }); }
+    catch (e) { throw micError(e); }
+    if (closed || task.cancelled) { release(stream); throw cancelled(); }
+    return stream;
+  };
+  try {
+    try { return await Promise.race([request(), deadline]); }
+    catch (e) {
+      if (!['audio-capture', 'mic-busy'].includes(e.message)) throw e;
+      await Promise.race([delay(300), deadline]);
+      check(task);
+      setSession('auto');
+      return await Promise.race([request(), deadline]);
     }
-  }
-  let rec;
-  try { rec = new MediaRecorder(stream); }
-  catch (e) { stream.getTracks().forEach(tr => tr.stop()); micEnd(); throw new Error('unavailable'); }
-  const chunks = [];
-  rec.ondataavailable = e => { if (e.data && e.data.size) chunks.push(e.data); };
-  const stopped = new Promise(r => { rec.onstop = r; });
-  const stop = () => { if (rec.state !== 'inactive') rec.stop(); };
-  let manual = false;
-  current = () => { manual = true; stop(); };
+  } finally { closed = true; clearTimeout(timer); task.abort = null; }
+}
 
-  /* Arrêt automatique après 1,5 s de silence (si l’appareil permet de mesurer le volume) */
-  let an = null, node = null, heard = false, quietSince = 0;
+async function meter(stream) {
   const c = audioCtx();
-  if (c) {
+  if (!c) return null;
+  let input;
+  try {
+    if (c.state !== 'running') await Promise.race([c.resume(), delay(450)]);
+    if (c.state !== 'running') return null;
+    input = c.createMediaStreamSource(stream);
+    const analyser = c.createAnalyser();
+    analyser.fftSize = 1024;
+    input.connect(analyser);
+    const samples = new Float32Array(analyser.fftSize);
+    return {
+      read() {
+        analyser.getFloatTimeDomainData(samples);
+        let sum = 0;
+        for (const v of samples) sum += v * v;
+        return Math.sqrt(sum / samples.length);
+      },
+      close() { input.disconnect(); }
+    };
+  } catch { input?.disconnect(); return null; }
+}
+
+/* Test indépendant de la transcription. Aucune sauvegarde, aucun appel réseau. */
+export function testInput(onLevel) {
+  return withMic(async task => {
+    let stream, m;
     try {
-      if (c.state !== 'running') await Promise.race([c.resume(), new Promise(r => setTimeout(r, 300))]);
-      if (c.state === 'running') { node = c.createMediaStreamSource(stream); an = c.createAnalyser(); an.fftSize = 1024; node.connect(an); }
-    } catch (e) { an = null; }
+      stream = await openStream(task);
+      check(task);
+      m = await meter(stream);
+      check(task);
+      if (!m) throw new Error('no-meter');
+      let peak = 0;
+      for (let i = 0; i < 50; i++) {
+        check(task);
+        const rms = m.read();
+        peak = Math.max(peak, rms);
+        onLevel(Math.min(1, rms * 14));
+        await delay(80);
+      }
+      check(task);
+      return peak;
+    } finally { release(stream); m?.close(); }
+  });
+}
+
+async function record(task, srv, maxMs, onPhase) {
+  let stream, rec, m, timer, guard;
+  const chunks = [];
+  try {
+    stream = await openStream(task);
+    check(task);
+    m = await meter(stream);
+    check(task);
+    try { rec = new MediaRecorder(stream); } catch { throw new Error('unavailable'); }
+    await new Promise((resolve, reject) => {
+      rec.ondataavailable = e => { if (e.data?.size) chunks.push(e.data); };
+      rec.onerror = () => reject(new Error('mic-busy'));
+      rec.onstop = resolve;
+      task.abort = () => reject(cancelled());
+      task.finish = () => {
+        if (guard) return;
+        guard = setTimeout(() => reject(new Error('mic-busy')), 2000);
+        try { rec.stop(); } catch { reject(new Error('mic-busy')); }
+      };
+      rec.onstart = () => onPhase('record');
+      try { rec.start(250); } catch { return reject(new Error('mic-busy')); }
+      const start = Date.now();
+      let lastSound = 0;
+      timer = setInterval(() => {
+        if (guard) return;
+        const now = Date.now();
+        if (m) {
+          const rms = m.read();
+          onPhase('level', Math.min(1, rms * 14));
+          if (rms > 0.012) lastSound = now;
+        }
+        if ((lastSound && now - lastSound > 2300) || now - start >= maxMs) task.finish();
+      }, 100);
+    });
+  } finally {
+    clearInterval(timer); clearTimeout(guard);
+    task.abort = task.finish = null;
+    if (rec && rec.state !== 'inactive') try { rec.stop(); } catch {}
+    release(stream); m?.close();
+    if (job === task) micEnd();
   }
-  const samples = an ? new Float32Array(an.fftSize) : null;
-  const t0 = Date.now();
-  rec.start(250);
-  const timer = setInterval(() => {
-    const t = Date.now() - t0;
-    if (an) {
-      an.getFloatTimeDomainData(samples);
-      let sum = 0;
-      for (const v of samples) sum += v * v;
-      if (Math.sqrt(sum / samples.length) > 0.02) { heard = true; quietSince = 0; }
-      else if (heard) { quietSince = quietSince || Date.now(); if (Date.now() - quietSince > 1500) stop(); }
-      else if (t > 8000) stop();
-    }
-    if (t > maxMs) stop();
-  }, 100);
-  await stopped;
-  clearInterval(timer);
-  current = null;
-  stream.getTracks().forEach(tr => tr.stop());
-  /* iPhone : après le micro, le son repasserait par l’écouteur du haut ; on revient en mode lecture */
-  micEnd();
-  try { if (node) node.disconnect(); } catch (e) { /* rien */ }
-  /* arrêt manuel : on envoie quand même, la transcription dira s’il y avait des mots */
-  if (an && !heard && !manual) throw new Error('no-speech');
+  check(task);
+  /* Le volume seul ne doit pas faire rejeter une voix basse avant la transcription. */
   const blob = new Blob(chunks, { type: rec.mimeType || 'audio/webm' });
   if (!blob.size) throw new Error('no-speech');
-  if (onPhase) onPhase('transcription');
-  const r = await call(server, '/stt', { method: 'POST', headers: { 'Content-Type': blob.type.split(';')[0] }, body: blob }, 25000);
+  onPhase('transcription');
+  const r = await call(srv, '/stt', { method: 'POST', headers: { 'Content-Type': blob.type.split(';')[0] }, body: blob }, 25000);
   const { text } = await r.json();
-  if (!text || !text.trim()) throw new Error('no-speech');
+  check(task);
+  if (!text?.trim()) throw new Error('no-speech');
   return text.trim();
 }
-export function stopListening() { try { if (current) current(); } catch (e) { /* rien */ } }
 
 export const STT_ERRORS = {
+  'aborted': 'Écoute annulée. Tu peux recommencer.',
+  'permission-timeout': 'Autorisation en attente. Vérifie la demande du micro et réessaie.',
+  'no-meter': 'Le micro a pu s’ouvrir mais la mesure du niveau est indisponible.',
+  'no-start': 'L’écoute n’a pas démarré. Essaie le test du micro ou ouvre le jeu dans Safari.',
+  'partial': 'La transcription est incomplète. Réessaie ou dicte ta phrase au clavier.',
   'not-allowed': 'Le micro est refusé. Autorise-le dans les réglages du navigateur, ou réponds par écrit.',
   'service-not-allowed': 'La reconnaissance vocale n’est pas autorisée ici (fréquent dans une appli installée sur iPhone). Réponds par écrit, ou configure le serveur voix dans le profil.',
-  'no-speech': 'Je n’ai rien entendu. Rapproche-toi du micro et réessaie.',
+  'no-speech': 'Aucun mot reconnu. Essaie le test du micro ou la dictée du clavier en anglais.',
   'network': 'La reconnaissance vocale a besoin d’internet. Réponds par écrit.',
-  'audio-capture': 'Aucun micro détecté. Réponds par écrit.',
+  'audio-capture': 'Le service vocal n’a pas pu ouvrir le micro. Essaie le test du micro.',
   'mic-busy': 'Le micro n’a pas pu démarrer (il est peut-être utilisé par une autre appli). Réessaie, ou réponds par écrit.',
   'unavailable': 'La reconnaissance vocale n’existe pas dans ce navigateur. Réponds par écrit.',
   'server': 'Le serveur voix n’a pas répondu (ou la limite du jour est atteinte). Réessaie : l’appli repasse sur le micro du navigateur s’il existe, sinon réponds par écrit.'

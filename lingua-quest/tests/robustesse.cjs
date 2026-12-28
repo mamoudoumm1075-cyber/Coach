@@ -161,9 +161,9 @@ async function newGame(page, url) {
   if (found) {
     await page.evaluate(() => { window.__t.recMode = 'jamais'; });
     await page.click('#play [data-act="mic"]');
-    await page.waitForFunction(() => !document.querySelector('#play .mic.rec'), null, { timeout: 25000 }).catch(() => {});
+    await page.waitForFunction(() => !document.querySelector('#play .mic:disabled, #play .mic.rec'), null, { timeout: 25000 }).catch(() => {});
     const st = await page.textContent('#micState');
-    check(!(await page.locator('#play .mic.rec').count()) && /rien entendu/.test(st), 'micro bloqué : libéré après 18 s avec un message (' + st.slice(0, 40) + ')');
+    check(!(await page.locator('#play .mic.rec').count()) && /L’écoute n’a pas démarré/.test(st), 'micro bloqué : libéré sans résultat ni erreur avec un message (' + st.slice(0, 40) + ')');
     await page.evaluate(() => { window.__t.recMode = 'ok'; });
     await page.click('#play [data-act="mic"]');
     await page.waitForSelector('#play [data-act="continue"], #play [data-act="endNow"]', { timeout: 4000 }).catch(() => {});

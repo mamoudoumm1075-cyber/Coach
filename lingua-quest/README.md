@@ -44,6 +44,7 @@ node tests/horsligne.cjs                   # service worker : fichiers en cache,
 node tests/son.cjs [fichier-unique.html]   # bruitages, voix, dialogues, son bloqué, micro façon iPhone
 node tests/robustesse.cjs                  # double appui, voix qui se superposent, serveur muet, son suspendu, veille, micro bloqué, deux onglets, import
 node tests/validation.cjs                  # micro refusé, micro du serveur (arrêt auto/manuel, pistes libérées), double validation, XP, fichier autonome sans réseau, mise à jour du cache
+node tests/micro-iphone.cjs                # micro : mots provisoires, réponse jamais « finale » (Safari), test du signal, exercice passé
 node tests/perf.cjs                        # mesures CDP : 4G lente, changement d’écran, mémoire, nœuds, écouteurs (180 écrans + 15 quêtes)
 ```
 

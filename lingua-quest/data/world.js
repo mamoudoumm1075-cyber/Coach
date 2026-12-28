@@ -296,8 +296,13 @@ export const CHAPTER_ART = {
 };
 /* Décor des dialogues */
 export const DIALOGUE_ART = {
-  'd1-intro': 'img/titre.webp', 'd1-day': 'img/decor-maple.webp', 'd2-cafe': 'img/cafe.webp', 'd3-archives': 'img/decor-archives.webp',
-  'd4-network': 'img/decor-gare.webp', 'd5-tower': 'img/decor-tour.webp', 'd6-fortress': 'img/decor-forteresse.webp'
+  'd1-intro': 'img/scene-eveil.webp',
+  'd1-day': 'img/scene-matin.webp',
+  'd2-cafe': 'img/scene-leo.webp',
+  'd3-archives': 'img/scene-priya.webp',
+  'd4-network': 'img/scene-marcus.webp',
+  'd5-tower': 'img/scene-tour.webp',
+  'd6-fortress': 'img/scene-ombre.webp'
 };
 /* Les boss partagent l’illustration de l’Ombre ; chacun a sa teinte */
 export const BOSS_HUE = { 1: 0, 2: 40, 3: 200, 4: 120, 5: 280, 6: 330 };
