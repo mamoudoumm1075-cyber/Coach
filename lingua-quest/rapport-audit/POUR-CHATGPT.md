@@ -6,7 +6,7 @@ Branche : **`claude/micro-visuels`** (dépôt `mamoudoumm1075-cyber/Coach`). La 
 
 - Entrée « Mon parcours » sur l’accueil. La session classique ne change pas.
 - Deux blocs dans l’ordre choisi : transports (environ 10 min, tactile) et chez soi (environ 20 min).
-- Les sept journées de ta semaine, écrites en entier : 14 messages, 28 questions d’écoute, 21 expressions, 40 exercices à dire et 7 phrases à construire.
+- Les sept journées de ta semaine, écrites en entier : 14 messages, 28 questions d’écoute, 21 expressions, 47 exercices oraux et 7 phrases à construire.
 - Le message d’Alex du jour 1 est repris mot pour mot.
 - Reprise exacte : même question, même ordre des choix, mêmes aides ouvertes.
 - Un seul conseil par erreur, puis une nouvelle question dans un autre contexte.
