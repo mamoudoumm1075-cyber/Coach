@@ -23,14 +23,30 @@ const STAGES = {
 export function parcoursDe(S) {
   return S.parcours || (S.parcours = { jour: 1, fini: null, blocs: {}, notions: {} });
 }
+const SEMAINE = 7;
 const jourDe = n => DAYS[(n - 1) % DAYS.length];
+function semaineDe(j) {
+  const debut = j.n - 1 - (j.n - 1) % SEMAINE;
+  return DAYS.slice(debut, debut + SEMAINE);
+}
+// En V22, le jour 8 rejouait le jour 1. Si un bloc était déjà tiré,
+// conserver ce contexte pour les deux blocs jusqu’à la prochaine journée.
+function jourActif(p) {
+  const j = jourDe(p.jour);
+  if (j.n <= SEMAINE) return j;
+  const ancien = DAYS[(p.jour - 1) % SEMAINE];
+  const { t, m } = p.blocs;
+  // Une ancienne question due peut aussi apparaître plus loin dans un tirage neuf.
+  const reprise = t?.cartes[1] === 'item:' + ancien.a[0].id || m?.cartes.includes('item:' + ancien.ordre.id);
+  return reprise ? ancien : j;
+}
 /* La journée suivante s’ouvre le lendemain de la fin de la précédente. Une pause ne coûte rien. */
 export function etat(S, d = today()) {
   const p = S.parcours || { jour: 1, fini: null, blocs: {}, notions: {} };
   const suite = !!p.fini && p.fini !== d;
   const n = suite ? p.jour + 1 : p.jour;
   const bloc = k => { const b = suite ? null : p.blocs[k]; return { fini: !!(b && b.fini), encours: !!(b && !b.fini), i: b ? b.i : 0, n: b ? b.cartes.length : 0 }; };
-  return { n, jour: jourDe(n), attente: p.fini === d, t: bloc('t'), m: bloc('m') };
+  return { n, jour: suite ? jourDe(n) : jourActif(p), attente: p.fini === d, t: bloc('t'), m: bloc('m') };
 }
 function ouvrir(S, d = today()) {
   const p = parcoursDe(S);
@@ -44,7 +60,9 @@ export function notionDe(S, k) {
 
 /* ---------- Tirage d’un bloc : des identifiants, dans un ordre fixé une fois pour toutes ---------- */
 export function tirer(S, k, d = today()) {
-  const n = ouvrir(S, d).jour, j = jourDe(n), veille = jourDe(n === 1 ? DAYS.length : n - 1);
+  const parcours = ouvrir(S, d), n = parcours.jour, j = jourActif(parcours), semaine = semaineDe(j);
+  // Chaque semaine utilise ses 14 messages une seule fois, y compris au passage 7 → 8.
+  const veille = semaine[(j.n - 2 + SEMAINE) % SEMAINE];
   const it = x => 'item:' + x.id;
   if (k === 't') {
     /* quatre parties du TOEIC par jour : les sept reviennent à tour de rôle sur la semaine */
@@ -56,13 +74,13 @@ export function tirer(S, k, d = today()) {
   }
   const due = srsDue(S, d).filter(id => !id.startsWith('q:') && srsKnown(S, id)).slice(0, 3);
   const neuves = j.exprs.filter(x => !S.srs['p:' + x]).slice(0, Math.max(1, 3 - due.length));
-  /* au deuxième passage de la semaine, les questions changent de contexte */
+  /* au deuxième passage du cycle de deux semaines, les questions changent de contexte */
   const [q1, x] = Math.floor((n - 1) / DAYS.length) % 2 ? [j.autre, j.l1] : [j.l1, j.autre];
   let fin = j.conv;
   if (j.bilan) {
     /* fin de semaine : reprendre les deux notions qui ont résisté */
     const p = parcoursDe(S), err = key => { const s = p.notions[key]; return s ? s.parle[0] - s.parle[1] + s.ecrit[0] - s.ecrit[1] : 0; };
-    fin = DAYS.filter(o => o.n !== j.n).sort((a, b) => err(b.notion) - err(a.notion)).slice(0, 2).map(o => o.autre);
+    fin = semaine.filter(o => o.n !== j.n).sort((a, b) => err(b.notion) - err(a.notion)).slice(0, 2).map(o => o.autre);
   }
   return ['stage:m1', ...due.map(id => 'recall:' + id), ...neuves.map(e => 'expr:' + e), it(j.ordre),
     'stage:m2', it(j.rep), it(j.sans), it(q1), it(j.l2), ...fin.map(it), ...(j.bilan ? [it(x)] : [])];
@@ -112,7 +130,7 @@ export function lancerBloc(k) {
   }
   if (!b || !b.cartes.length) b = p.blocs[k] = { cartes: tirer(S, k), i: 0, cur: null, res: [], lu: '', fini: false };
   ctx.save();
-  const j = jourDe(p.jour);
+  const j = jourActif(p);
   startRun(b.cartes.map(c => carte(S, c)), {
     mode: 'parcours', title: BLOCS[k].titre, start: b.i, results: b.res.map(relire).filter(Boolean),
     track: suivi(S, p, b), onQuit: () => ctx.go('parcours'),
@@ -147,8 +165,11 @@ function suivi(S, p, b) {
       if (!it || !it.notion || r.passe) return {};
       const avant = b.cartes.length, aide = noter(S, it.notion, r);
       /* réponse à corriger : une nouvelle occasion de parler, dans un autre contexte */
-      const j = DAYS.find(x => x.l1 === it || x.l2 === it);
-      if (!r.ok && j && !b.cartes.includes('item:' + j.autre.id)) b.cartes.splice(i + 1, 0, 'item:' + j.autre.id);
+      const j = DAYS.find(x => x.l1 === it || x.l2 === it || x.autre === it);
+      if (!r.ok && j && j === jourActif(p)) {
+        const variante = [j.autre, j.l1].find(x => !b.cartes.includes('item:' + x.id));
+        if (variante) b.cartes.splice(i + 1, 0, 'item:' + variante.id);
+      }
       return { aide, suite: b.cartes.length > avant ? carte(S, b.cartes[i + 1]) : null };
     }
   };
@@ -192,13 +213,13 @@ function blocHTML(k, e) {
 const taux = ([n, ok]) => (n ? `${ok}/${n}` : '—');
 const AIDES = ['Sans aide affichée', 'Début de phrase affiché', 'Exemple simple affiché'];
 export function parcoursHTML() {
-  const S = ctx.S, e = etat(S), j = e.jour, sem = Math.floor((e.n - 1) / DAYS.length) + 1, pos = (e.n - 1) % DAYS.length;
+  const S = ctx.S, e = etat(S), j = e.jour, sem = Math.floor((e.n - 1) / SEMAINE) + 1, pos = (e.n - 1) % SEMAINE;
   const notions = Object.entries((S.parcours || {}).notions || {}).filter(([k, s]) => NOTIONS[k] && [s.ecoute, s.lecture, s.parle, s.ecrit].some(x => x[0]));
   return `<section class="page pc-page"><a class="back" href="#/home">${icon('back', 18)} Accueil</a>
     <span class="kicker">Mon parcours · semaine ${sem}</span>
     <h1 class="display sm">Jour ${e.n} · ${esc(j.titre)}</h1>
     <p class="lead">${esc(j.defi)}.</p>
-    <ol class="pc-days" aria-label="Jour ${pos + 1} sur ${DAYS.length}">${DAYS.map((d, x) => `<li class="${x < pos || (x === pos && e.attente) ? 'done' : x === pos ? 'on' : ''}">${x + 1}</li>`).join('')}</ol>
+    <ol class="pc-days" aria-label="Jour ${pos + 1} sur ${SEMAINE}">${semaineDe(j).map((d, x) => `<li class="${x < pos || (x === pos && e.attente) ? 'done' : x === pos ? 'on' : ''}">${x + 1}</li>`).join('')}</ol>
     ${e.attente ? `<div class="notice">Journée terminée. La suivante s’ouvre demain : ${esc(jourDe(e.n + 1).titre.toLowerCase())}.</div>` : '<p class="hint">Deux blocs, dans l’ordre que tu veux. Tu peux t’arrêter n’importe quand : ta place est gardée.</p>'}
     ${blocHTML('t', e)}${blocHTML('m', e)}
     ${notions.length ? `<section class="card"><h3>Ce que tu sais reconnaître et dire</h3>

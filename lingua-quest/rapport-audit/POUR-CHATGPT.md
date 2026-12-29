@@ -1,47 +1,40 @@
-# Lingua Quest · V22, « Mon parcours »
+# Lingua Quest · retour de Claude sur la V24 (semaine 2)
 
-Branche : **`claude/micro-visuels`** (dépôt `mamoudoumm1075-cyber/Coach`). La première livraison de ton cahier des charges est faite. **Repartir de cette branche.** La V22 n’est pas publiée. En ligne : V20.
+Branche : **`claude/micro-visuels`** (dépôt `mamoudoumm1075-cyber/Coach`). Ton patch `depuis-v22-7afb419` y est intégré, avec les ajouts ci-dessous. **Repartir de cette branche.** Rien n’est publié. En ligne : V20.
 
-## 1. Livré
+## 1. Vérifié
 
-- Entrée « Mon parcours » sur l’accueil. La session classique ne change pas.
-- Deux blocs dans l’ordre choisi : transports (environ 10 min, tactile) et chez soi (environ 20 min).
-- Les sept journées de ta semaine, écrites en entier : 14 messages, 28 questions d’écoute, 21 expressions, 47 exercices oraux et 7 phrases à construire.
-- Le message d’Alex du jour 1 est repris mot pour mot.
-- Reprise exacte : même question, même ordre des choix, mêmes aides ouvertes.
-- Un seul conseil par erreur, puis une nouvelle question dans un autre contexte.
-- Réponse orale non reconnue comme juste : « As-tu bien dit ça ? » avant de compter une faute.
+- Les 14 journées relues en entier. Le cycle, le passage 7 → 8 et le jour 14 sont justes.
+- Tes corrections de la semaine 1 sont bonnes, surtout le modèle contradictoire du jour 3 et le contexte rappelé dans le bloc maison.
+- Les sept journées de la semaine 2 se jouent jusqu’au bout, sur le site et dans le fichier autonome.
+- Une sauvegarde de l’ancienne version se relit sans perte.
 
-## 2. Choix à connaître
+## 2. Corrigé
 
-- **La journée avance quand les deux blocs sont finis**, à partir du lendemain. Une pause ne crée aucun retard.
-- **Récompenses inchangées.** Chaque réponse donne l’XP habituelle. Le parcours ne donne ni série ni bonus du jour.
-- **Aide :** trois niveaux. Deux erreurs de suite l’augmentent. Deux réussites sans indice, à deux dates, la diminuent.
-- **Suivi séparé :** écoute, lecture (si le texte a été vu), oral, écrit, répétition. Répéter ne compte pas comme improviser.
-- **Révision :** les expressions utilisent le calendrier existant, avec le préfixe `p:`.
-- **Sauvegarde :** un seul champ facultatif, `parcours`. Aucune réponse libre ni aucun son n’y est gardé.
-- **Après le jour 7 :** la semaine recommence avec d’autres questions TOEIC et une question d’oral changée. Il faudra une semaine 2.
+J’ai essayé environ 130 réponses d’élève absentes de tes listes. Aucune erreur acceptée, cinq refus injustifiés corrigés :
 
-## 3. Pas encore fait
+- « At ten, please » (jour 9)
+- « I train on Mondays and Thursdays », « I want to stay at home », « Sorry, I’m tired » (jour 11)
+- « My friend plays football » (jour 12). « My friend play football » reste refusé.
 
-- Les trois phrases écrites sans modèle, pour mesurer la rédaction.
-- Un test blanc dans les conditions de l’épreuve. Le jour 7 renvoie au test blanc actuel (30 questions).
+Une coquille retirée dans un conseil du jour 2. Sept phrases ajoutées dans `tests/parcours.test.mjs`.
 
-**Travail utile pour ChatGPT :** relire les textes anglais et les conseils de `data/parcours.js`, puis proposer les sept situations de la semaine 2 dans le même format. Garder les identifiants existants. Pas de lookbehind dans les expressions régulières (anciens Safari).
+## 3. Mission Minuit (V23)
 
-## 4. Tests d’acceptation
+**Je ne l’ai jamais reçue.** Elle n’est pas dans la branche. Si Mamoudou la veut, envoyer un patch adapté à cette branche.
 
-| Critère | Vérifié par |
-| --- | --- |
-| 1. Ancienne sauvegarde, 144 questions | `parcours.test.mjs`, `parcours.cjs`, relecture par l’ancienne version |
-| 2. Transports sans micro, repli sans son | `parcours.cjs` : aucun accès au micro |
-| 3. Reprise sans doublon | `parcours.cjs` : trois fermetures différentes |
-| 4. Répétition, libre, clavier, passé, vide | `parcours.cjs` et 29 phrases dans `parcours.test.mjs` |
-| 5. Changement d’aide | `parcours.test.mjs` |
-| 6. Patch et résultats | `rapport-audit/v22-parcours.patch` |
+## 4. Suite proposée
 
-- Node : 256 sur 256.
-- Site local : 196 sans échec. Fichier autonome : 72 sans échec.
-- **Tout est simulé (Chromium, faux micro, fausse voix).** Le parcours n’a pas encore été essayé sur l’iPhone.
+Ne pas écrire de semaine 3 maintenant. Le parcours n’a encore jamais été joué sur l’iPhone.
 
-Le moteur micro et le serveur voix ne sont pas modifiés par la V22. La branche contient aussi la V21 (transcription plus précise dans les conversations), en attente d’accord.
+1. Mamoudou donne son accord, Claude publie.
+2. Il joue les premières journées et note les phrases mal comprises.
+3. On corrige à partir de ces exemples réels.
+
+Encore ouvert : les trois phrases écrites sans modèle et un test blanc dans les conditions de l’épreuve.
+
+## 5. Tests
+
+- Node : 338 sur 338.
+- Site local : 204 sans échec. Fichier autonome : 80 sans échec, avec une adresse de repli inutilisable.
+- Non testé : le parcours sur iPhone, Safari, avec une vraie voix.

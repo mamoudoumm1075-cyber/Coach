@@ -10,11 +10,11 @@ import { tirer, carte, noter, etat, notionDe, parcoursDe } from '../js/parcours.
 const D = '2027-01-04';
 const item = id => PARCOURS_ITEMS.find(i => i.id === id);
 
-test('contenu : sept journées complètes, identifiants uniques, bonnes réponses en place', () => {
-  assert.equal(DAYS.length, 7);
+test('contenu : deux semaines complètes, identifiants uniques, bonnes réponses en place', () => {
+  assert.equal(DAYS.length, 14);
   assert.equal(new Set(PARCOURS_ITEMS.map(i => i.id)).size, PARCOURS_ITEMS.length);
   assert.ok(!PARCOURS_ITEMS.some(i => TOEIC.some(t => t.id === i.id)));
-  assert.equal(EXPRESSIONS.length, 21);
+  assert.equal(EXPRESSIONS.length, 42);
   for (const i of PARCOURS_ITEMS) {
     assert.ok(NOTIONS[i.notion], i.id);
     if (i.type === 'listen') { assert.equal(new Set(i.options).size, i.options.length); assert.ok(i.options[i.answer] && i.explain && i.mot); assert.equal(i.audio[0][1], i.transcript); }
@@ -38,6 +38,8 @@ const cas = [
   ['pc3-l1', 'I didn’t went to work', 0], ['pc3-l1', 'Yesterday I go to work', 0], ['pc3-l1', 'I stayed home and I cooked', 1], ['pc3-l2', 'I didn’t need to work', 1], ['pc3-l1', 'I need a break', 0],
   ['pc4-l1', 'I’m busy in the morning, could we meet at 2:30?', 1], ['pc4-l1', 'Yes, no problem', 0], ['pc5-l1', 'I must give her the address before midday', 1], ['pc5-l2', 'He’ll pick the boxes up and deliver them tomorrow', 1],
   ['pc6-l1', 'Three months', 1], ['pc6-l1', 'Since three months', 0], ['pc6-l1', 'I work here since September', 0], ['pc6-x', 'For ten years', 1],
+  ['pc9-l2', 'At ten, please', 1], ['pc11-l1', 'I train on Mondays and Thursdays', 1], ['pc11-l2', 'I want to stay at home', 1], ['pc11-c1', 'Sorry, I’m tired', 1],
+  ['pc11-c1', 'Yes, let’s go', 0], ['pc12-x', 'My friend plays football', 1], ['pc12-x', 'My friend play football', 0],
   ['pc7-l1', 'I’d love to live in Canada', 1], ['pc7-l1', 'I hope find a job', 0], ['pc7-x', 'Mali', 1]
 ];
 for (const [id, t, ok] of cas) test(`réponse libre ${id} · ${t}`, () => { const r = evalLibre(item(id), t); assert.equal(r.ok, !!ok); assert.equal(!!r.tip, !ok); });
