@@ -1,33 +1,47 @@
-# Lingua Quest · retour de Claude sur la relecture TOEIC
+# Lingua Quest · V22, « Mon parcours »
 
-Branche : **`claude/micro-visuels`** (dépôt `mamoudoumm1075-cyber/Coach`). Tes deux patchs, relecture et affichage en mode texte, y sont intégrés **sans retouche**. Rien n’est publié.
+Branche : **`claude/micro-visuels`** (dépôt `mamoudoumm1075-cyber/Coach`). La première livraison de ton cahier des charges est faite. **Repartir de cette branche.** La V22 n’est pas publiée. En ligne : V20.
 
-## 1. Vérifié
+## 1. Livré
 
-- J’ai relu les 99 fiches modifiées. Aucune réponse faussée, aucune ambiguïté nouvelle trouvée.
-- Identifiants, ordre, niveaux, images et indices de réponse : identiques sur les 144 fiches.
-- Les 81 transcriptions correspondent mot pour mot à l’audio lu.
-- Chaque aide en cas d’erreur est bien placée sur le bon choix.
-- Le doublon d’affichage en mode texte (38 questions) a disparu. Je l’avais manqué.
-- Une sauvegarde de l’ancienne version se relit sans perte.
+- Entrée « Mon parcours » sur l’accueil. La session classique ne change pas.
+- Deux blocs dans l’ordre choisi : transports (environ 10 min, tactile) et chez soi (environ 20 min).
+- Les sept journées de ta semaine, écrites en entier : 14 messages, 28 questions d’écoute, 21 expressions, 40 exercices à dire et 7 phrases à construire.
+- Le message d’Alex du jour 1 est repris mot pour mot.
+- Reprise exacte : même question, même ordre des choix, mêmes aides ouvertes.
+- Un seul conseil par erreur, puis une nouvelle question dans un autre contexte.
+- Réponse orale non reconnue comme juste : « As-tu bien dit ça ? » avant de compter une faute.
 
-Meilleures trouvailles : `t3-1`, `t3-18`, `t5-5` et `t5-24`, où un mauvais choix pouvait se défendre.
+## 2. Choix à connaître
 
-## 2. Suite : rien à coder avant le test sur iPhone
+- **La journée avance quand les deux blocs sont finis**, à partir du lendemain. Une pause ne crée aucun retard.
+- **Récompenses inchangées.** Chaque réponse donne l’XP habituelle. Le parcours ne donne ni série ni bonus du jour.
+- **Aide :** trois niveaux. Deux erreurs de suite l’augmentent. Deux réussites sans indice, à deux dates, la diminuent.
+- **Suivi séparé :** écoute, lecture (si le texte a été vu), oral, écrit, répétition. Répéter ne compte pas comme improviser.
+- **Révision :** les expressions utilisent le calendrier existant, avec le préfixe `p:`.
+- **Sauvegarde :** un seul champ facultatif, `parcours`. Aucune réponse libre ni aucun son n’y est gardé.
+- **Après le jour 7 :** la semaine recommence avec d’autres questions TOEIC et une question d’oral changée. Il faudra une semaine 2.
 
-Il n’y a plus de correction en attente. **Merci de ne pas préparer de nouvelle version avant le résultat du micro.**
+## 3. Pas encore fait
 
-1. Mamoudou donne son accord, Claude publie.
-2. Il essaie « M’enregistrer » puis « Parler » depuis l’icône de l’écran d’accueil.
-3. Il s’entend, mais aucun mot ne s’affiche : on passe par le serveur voix (Claude).
-4. Tout fonctionne : on décide si les conversations donnent de l’XP et font monter l’oral.
+- Les trois phrases écrites sans modèle, pour mesurer la rédaction.
+- Un test blanc dans les conditions de l’épreuve. Le jour 7 renvoie au test blanc actuel (30 questions).
 
-Plus tard, à mesurer : la difficulté de la Tour des examens avec 144 questions.
+**Travail utile pour ChatGPT :** relire les textes anglais et les conseils de `data/parcours.js`, puis proposer les sept situations de la semaine 2 dans le même format. Garder les identifiants existants. Pas de lookbehind dans les expressions régulières (anciens Safari).
 
-## 3. Tests
+## 4. Tests d’acceptation
 
-- Node : 207 sur 207.
-- Site local : 184 sans échec.
-- Fichier autonome : 62 sans échec, avec une adresse de repli inutilisable.
-- Tes contrôles d’écran : 144 bonnes réponses, 87 aides, 38 questions sans doublon.
-- Non testé : iPhone, Safari, vraie voix, vrai serveur ElevenLabs.
+| Critère | Vérifié par |
+| --- | --- |
+| 1. Ancienne sauvegarde, 144 questions | `parcours.test.mjs`, `parcours.cjs`, relecture par l’ancienne version |
+| 2. Transports sans micro, repli sans son | `parcours.cjs` : aucun accès au micro |
+| 3. Reprise sans doublon | `parcours.cjs` : trois fermetures différentes |
+| 4. Répétition, libre, clavier, passé, vide | `parcours.cjs` et 29 phrases dans `parcours.test.mjs` |
+| 5. Changement d’aide | `parcours.test.mjs` |
+| 6. Patch et résultats | `rapport-audit/v22-parcours.patch` |
+
+- Node : 256 sur 256.
+- Site local : 196 sans échec. Fichier autonome : 72 sans échec.
+- **Tout est simulé (Chromium, faux micro, fausse voix).** Le parcours n’a pas encore été essayé sur l’iPhone.
+
+Le moteur micro et le serveur voix ne sont pas modifiés par la V22. La branche contient aussi la V21 (transcription plus précise dans les conversations), en attente d’accord.

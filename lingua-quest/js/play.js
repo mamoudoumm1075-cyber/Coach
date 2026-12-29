@@ -4,6 +4,7 @@ import { esc, icon, portrait, bar, toast, pl, watchSound } from './ui.js';
 import { recordAnswer, recordToeic, checkTyped, wordMatch, normalize, shuffle, levelInfo, srsReview, SKILL_LABEL, today } from './logic.js';
 import { speak, speakLines, stopSpeaking, ttsAvailable, sttAvailable, listen, stopListening, finishListening, micByServer, sttMessage, sfx, SOUND_HELP } from './audio.js';
 import { VOCAB_BY_ID, DECODE_BY_ID } from '../data/codex.js';
+import { EXPR_BY_ID, NOTIONS, evalLibre } from '../data/parcours.js';
 import { DIALOGUES, CHARACTERS, DIALOGUE_ART } from '../data/world.js';
 import { TENSE_BY_ID } from '../data/tenses.js';
 import { PARTS } from '../data/toeic.js';
@@ -20,7 +21,7 @@ export function startRun(cards, opts) {
   stopSpeaking();
   const S = ctx.S;
   R = {
-    cards: cards.filter(Boolean), i: 0, results: [], opts, t0: Date.now(), xp0: S.xp, lvl0: levelInfo(S.xp).level,
+    cards: cards.filter(Boolean), i: opts.start || 0, results: opts.results || [], opts, t0: Date.now(), xp0: S.xp, lvl0: levelInfo(S.xp).level,
     learned: [], reviewed: [], cur: null, dl: 0, ended: false, combo: 0
   };
   if (opts.boss) {
@@ -89,7 +90,9 @@ function render() {
   let card = R.cards[R.i];
   /* filet de sécurité : un exercice raté arrivé comme carte de révision est rejoué comme exercice */
   if (card.kind === 'recall' && card.id.startsWith('q:') && ITEMS[card.id.slice(2)]) card = R.cards[R.i] = { kind: 'item', item: ITEMS[card.id.slice(2)] };
-  R.cur = { card, answered: false, at: Date.now() };
+  /* parcours : retrouver l’ordre des choix et les aides déjà ouvertes */
+  const garde = R.opts.track ? R.opts.track.lire(R.i) : {};
+  R.cur = { ecoutes: 0, ...garde, card, answered: false, at: Date.now() };
   /* décor : illustration du dialogue, sinon celle de la mission ou du boss */
   if (card.item?.part && R.opts.mode !== 'placement') rememberToeic(ctx.S, card.item);
   const bg = card.art || (card.kind === 'dialogue' ? (DIALOGUE_ART[card.id] || R.opts.bg) : R.opts.bg);
@@ -103,10 +106,12 @@ function render() {
   if (card.kind === 'stage') body = stageHTML(card);
   else if (card.kind === 'dialogue') { R.dl = 0; body = dialogueHTML(card); }
   else if (card.kind === 'learn') body = learnHTML(card);
+  else if (card.kind === 'expr') body = exprHTML(card);
   else if (card.kind === 'recall') body = recallHTML(card);
   else body = itemHTML(card.item);
   layer().innerHTML = header() + `<main class="run-body card-in" id="runBody">${body}</main><footer class="run-foot" id="runFoot">${footInitial(card)}</footer>`;
   bindCard(card);
+  memo();
   if (R.opts.seconds) tick();
   if (R.opts.boss && R.i === 0 && !R.introShown) {
     R.introShown = true;
@@ -123,12 +128,13 @@ function render() {
 
 function footInitial(card) {
   if (card.kind === 'stage') return `<button class="btn primary" data-act="next">Commencer</button>`;
-  if (card.kind === 'learn') return `<button class="btn primary" data-act="next">J’ai compris, continuer</button>`;
+  if (card.kind === 'learn' || card.kind === 'expr') return `<button class="btn primary" data-act="next">J’ai compris, continuer</button>`;
   if (card.kind === 'dialogue' || card.kind === 'recall') return '';
   const it = card.item;
   if (it.type === 'type') return `<button class="btn primary" data-act="checkType">Valider</button>`;
-  if (it.type === 'order') return `<button class="btn ghost" data-act="orderReset">Effacer</button><button class="btn primary" data-act="checkOrder" disabled>Valider</button>`;
+  if (it.type === 'order') return `${R.opts.track ? '<button class="btn ghost" data-act="jsp">Je ne sais pas</button>' : ''}<button class="btn ghost" data-act="orderReset">Effacer</button><button class="btn primary" data-act="checkOrder" disabled>Valider</button>`;
   if (it.type === 'speak') return `<button class="btn ghost" data-act="skipSpeak">Passer</button>`;
+  if (R.opts.track) return `<button class="btn ghost" data-act="jsp">Je ne sais pas</button>`;
   return '';
 }
 
@@ -190,6 +196,18 @@ function learnHTML(card) {
   return `<section class="learn"><span class="chip violet">Nouveau mot · ajouté à tes révisions</span>${wordEntryHTML(v, { compact: false, noAdd: true })}</section>`;
 }
 
+/* --- Expression du parcours --- */
+function exprHTML(card) {
+  const x = EXPR_BY_ID[card.id];
+  learnWord(ctx.S, 'p:' + x.id);
+  ctx.save();
+  return `<section class="learn"><span class="chip violet">Nouvelle expression · ajoutée à tes révisions</span>
+    <h2 class="big-word">${esc(x.en)}</h2><p>${esc(x.fr)}</p><button class="btn listen" data-act="sayText" data-t="${esc(x.ex)}">${icon('speaker')} Écouter l’exemple</button>
+    <p class="example en">${clickable(x.ex)}</p><p class="muted">${esc(x.exFr)}</p></section>`;
+}
+/* Parcours : enregistre l’écran en cours (ordre, aides ouvertes, nombre d’écoutes) */
+function memo() { if (R && R.opts.track && !R.cur.answered) R.opts.track.garder(R.i, R.cur, R.cur.card.item); }
+
 /* --- Réactivation (mot ou verbe irrégulier) --- */
 function recallHTML(card) {
   const id = card.id;
@@ -199,6 +217,16 @@ function recallHTML(card) {
     return `<section class="recall"><p class="prompt">Mot de ton carnet : que veut-il dire ? Réponds dans ta tête avant de regarder.</p>
       <h2 class="big-word">${esc(c.en)}</h2><button class="mini" data-act="sayText" data-t="${esc(c.en)}">${icon('speaker', 16)} Écouter</button>
       <div id="reveal" hidden><div class="answer-box"><b>${esc(c.fr || 'Pas de traduction notée : ajoute-la dans ton carnet.')}</b></div>
+      <p class="prompt">Tu le savais ?</p><div class="grade">
+      <button class="btn bad" data-act="grade" data-g="ko">Non</button><button class="btn ghost" data-act="grade" data-g="hard">J’hésitais</button><button class="btn good" data-act="grade" data-g="ok">Oui</button></div></div>
+      <button class="btn primary wide" id="revealBtn" data-act="reveal">Voir la réponse</button></section>`;
+  }
+  if (id.startsWith('p:')) {
+    const x = EXPR_BY_ID[id.slice(2)];
+    if (!x) return `<p>Expression introuvable.</p><button class="btn primary" data-act="next">Continuer</button>`;
+    return `<section class="recall"><p class="prompt">Comment dis-tu ça en anglais ? Réponds dans ta tête avant de regarder.</p>
+      <h2 class="big-word">${esc(x.fr)}</h2>
+      <div id="reveal" hidden><div class="answer-box"><b class="en">${esc(x.en)}</b><p class="en">${esc(x.ex)}</p><button class="mini" data-act="sayText" data-t="${esc(x.ex)}">${icon('speaker', 16)} Écouter</button></div>
       <p class="prompt">Tu le savais ?</p><div class="grade">
       <button class="btn bad" data-act="grade" data-g="ko">Non</button><button class="btn ghost" data-act="grade" data-g="hard">J’hésitais</button><button class="btn good" data-act="grade" data-g="ok">Oui</button></div></div>
       <button class="btn primary wide" id="revealBtn" data-act="reveal">Voir la réponse</button></section>`;
@@ -236,7 +264,7 @@ function itemHTML(it) {
   if (it.img) h += `<figure class="toeic-photo"><img decoding="async" src="${esc(it.img)}" alt="${esc(it.alt || 'Photo')}"></figure>`;
   if (listening) {
     if (textMode) h += `<div class="notice">L’audio n’est pas disponible sur cet appareil : l’exercice passe en mode texte. Il compte alors comme de la lecture, pas de l’écoute.</div><pre class="passage">${esc(it.transcript)}</pre>`;
-    else h += `<button class="btn listen" data-act="play">${icon('speaker')} Écouter</button>`;
+    else h += `<button class="btn listen" data-act="play">${icon('speaker')} ${R.opts.track ? 'Réécouter' : 'Écouter'}</button>${R.opts.track ? aidesEcoute(it) : ''}`;
     if (it.question) h += `<p class="question">${esc(it.question)}</p>`;
   }
   if (it.type === 'decode') {
@@ -246,19 +274,55 @@ function itemHTML(it) {
   if (it.passage) h += `<pre class="passage">${esc(it.passage)}</pre>`;
   if (it.text) h += `<p class="sentence en">${clickable(it.text).replace(/___/g, '<span class="gap">_____</span>')}</p>`;
   if (['qcm', 'listen', 'decode'].includes(it.type)) {
-    R.cur.order = shuffle(it.options.map((_, k) => k));
+    R.cur.order = memeOrdre(it.options.length) || shuffle(it.options.map((_, k) => k));
     const letters = 'ABCD';
     h += `<div class="options">${R.cur.order.map((k, pos) => `<button class="opt" data-act="pick" data-k="${k}">${it.audioOptions && !textMode ? `<b>${letters[pos]}</b>` : esc(it.options[k])}</button>`).join('')}</div>`;
   }
   if (it.type === 'type') h += `<label class="field"><span>Ta réponse</span><input id="typeIn" autocomplete="off" autocapitalize="off" spellcheck="false" enterkeyhint="done"></label>`;
   if (it.type === 'order') {
-    R.cur.words = shuffle(it.words.map((w, k) => ({ w, k })));
+    const o = memeOrdre(it.words.length);
+    R.cur.words = o ? o.map(k => ({ w: it.words[k], k })) : shuffle(it.words.map((w, k) => ({ w, k })));
     R.cur.built = [];
     h += `<p class="muted">${esc(it.fr || '')}</p><div class="built" id="built" aria-live="polite"></div><div class="chips" id="chips">${R.cur.words.map(o => `<button class="wchip" data-act="orderAdd" data-k="${o.k}">${esc(o.w)}</button>`).join('')}</div>`;
   }
   if (it.type === 'speak') h += speakHTML(it);
   h += `<div id="fb"></div></section>`;
   return h;
+}
+
+/* Ordre gardé par le parcours, s’il correspond encore à l’exercice */
+function memeOrdre(n) {
+  const o = R.cur.ordre;
+  return Array.isArray(o) && o.length === n && new Set(o).size === n && o.every(k => k >= 0 && k < n) ? o : null;
+}
+/* Aides à l’écoute : un mot, puis le texte. Lire avant de répondre compte comme de la lecture. */
+function aidesEcoute(it) {
+  const c = R.cur;
+  return `<div id="aides" class="pc-aides">${it.mot ? (c.mot ? `<p class="hint"><b class="en">${esc(it.mot[0])}</b> · ${esc(it.mot[1])}</p>` : `<button class="mini" data-act="aideMot">Aide sur un mot</button>`) : ''}
+    ${c.texte ? `<p class="hint">${c.muet ? 'Le son n’est pas sorti. ' : ''}Texte affiché : cette réponse compte comme de la lecture.</p><pre class="passage">${esc(it.transcript)}</pre>` : `<button class="mini" data-act="aideTexte">Voir le texte</button>`}</div>`;
+}
+function majAides(it) { const a = document.getElementById('aides'); if (a) a.outerHTML = aidesEcoute(it); memo(); }
+/* Aides à la parole : consigne et début de phrase selon le niveau, puis indice et modèle à la demande */
+function aidesParole(it) {
+  const c = R.cur, n = R.opts.track ? R.opts.track.aide(it) : 1, simple = (NOTIONS[it.notion] || {}).simple;
+  let h = '';
+  if (n >= 2 && simple) h += `<p class="hint">Exemple plus simple : <b class="en">${esc(simple[0])}</b> ${esc(simple[1])}</p>`;
+  if (n >= 1) h += `<p class="hint">Pour commencer : <b class="en">${esc(it.start)}</b></p>`;
+  else if (!it.immediat) h += `<p class="hint">Va plus loin : ajoute un détail avec « and », « but » ou « because ».</p>`;
+  if (c.indice) h += `<p class="hint">Indice : ${esc(it.indice)}</p>`;
+  if (c.modele) h += `<p class="hint">Modèle : <b class="en">${esc(it.model)}</b></p><button class="mini" data-act="sayText" data-t="${esc(it.model)}">${icon('speaker', 16)} Écouter le modèle</button>`;
+  else h += `<button class="mini" data-act="${c.indice ? 'aideModele' : 'aideIndice'}">${c.indice ? 'Voir une phrase modèle' : 'Un indice'}</button>`;
+  return `<div id="aides" class="pc-aides">${h}</div>`;
+}
+/* Première lecture sans texte. Si le son ne sort pas, le texte prend le relais. */
+function ecouter(it) {
+  const cur = R.cur;
+  cur.ecoutes++;
+  memo();
+  return Promise.resolve(playItem(it)).then(ok => {
+    if (ok === false && R && R.cur === cur && !cur.answered && !cur.texte) { cur.texte = cur.muet = true; majAides(it); }
+    return ok;
+  });
 }
 
 function speakHTML(it) {
@@ -268,6 +332,10 @@ function speakHTML(it) {
   if (it.mode === 'repeat') {
     h += `<p class="sentence en">${clickable(it.target)}</p><p class="muted">${esc(it.fr)}</p>
       <button class="btn listen" data-act="sayText" data-t="${esc(it.target)}">${icon('speaker')} Écouter le modèle</button>`;
+  } else if (it.must) {
+    const qui = CHARACTERS[it.qui];
+    if (it.question) h += `${qui ? `<div class="pc-qui">${portrait(qui, 44)}<b>${esc(qui.name)}</b></div>` : ''}<p class="sentence en">${clickable(it.question)}</p><button class="btn listen" data-act="sayText" data-t="${esc(it.question)}">${icon('speaker')} Écouter la question</button>`;
+    h += `<p>${esc(it.fr)}</p>${aidesParole(it)}`;
   } else {
     if (it.question) h += `<p class="sentence en">${clickable(it.question)}</p><button class="btn listen" data-act="sayText" data-t="${esc(it.question)}">${icon('speaker')} Écouter la question</button>`;
     h += `<p class="muted">${esc(it.fr)}</p>`;
@@ -298,7 +366,7 @@ function bindCard(card) {
   if (card.kind === 'item' && card.item.type === 'listen' && !R.cur.textMode) {
     const cur = R.cur;
     /* lecture automatique, seulement si la question est toujours affichée et sans réponse */
-    setTimeout(() => { if (R && R.cur === cur && !cur.answered) playItem(card.item); }, 350);
+    setTimeout(() => { if (R && R.cur === cur && !cur.answered) R.opts.track ? ecouter(card.item) : playItem(card.item); }, 350);
   }
   if (card.kind === 'dialogue') {
     document.getElementById('runFoot').innerHTML = dialogueFoot(card);
@@ -321,13 +389,20 @@ function handle(act, b, card) {
     case 'quit':
       /* boss déjà abattu : quitter garde la victoire */
       if (R.bossDown) return finish('done');
+      if (R.opts.onQuit) { const suite = R.opts.onQuit; compterTemps(); ctx.save(); closeRun(); suite(); return ctx.refresh(); }
       if (R.results.length && !confirm('Quitter ? Les réponses données sont gardées, mais la quête ne sera pas validée.')) return;
       ctx.save(); closeRun(); ctx.refresh(); return;
     case 'codex': return openCodexSheet();
     case 'tense': return openTenseSheet(b.dataset.id);
     case 'decode': return openDecodeSheet(b.dataset.id);
     case 'next': R.i++; return render();
-    case 'play': return watchSound(playItem(it), SOUND_HELP);
+    case 'play': return watchSound(R.opts.track ? ecouter(it) : playItem(it), SOUND_HELP);
+    case 'jsp': if (R.cur.answered) return; return it.options ? pick(it, -1) : resolveItem(it, false, '(je ne sais pas)', it.answer);
+    case 'aideMot': R.cur.mot = true; return majAides(it);
+    case 'aideTexte': R.cur.texte = true; return majAides(it);
+    case 'aideIndice': case 'aideModele': R.cur[act === 'aideIndice' ? 'indice' : 'modele'] = true; b.closest('#aides').outerHTML = aidesParole(it); return memo();
+    case 'heardYes': if (R.cur.answered || !R.cur.heard) return; R.cur.sur = true; return evaluateSpeech(it, R.cur.heard, false);
+    case 'heardNo': R.cur.heard = ''; document.getElementById('fb').innerHTML = ''; document.getElementById('micState').textContent = 'Touche le micro et redis ta phrase. Rien n’a été compté.'; return;
     case 'sayText': return watchSound(speak(b.dataset.t, { rate: ctx.S.settings.rate }), SOUND_HELP);
     case 'sayLine': { const ln = DIALOGUES[card.id][+b.dataset.k]; return watchSound(speakLines([[ln[0], ln[1]]], ctx.S.settings.rate), SOUND_HELP); }
     case 'dlgNext': R.dl++; return rerenderDialogue(card);
@@ -411,7 +486,7 @@ function gradeRecall(card, g) {
   const S = ctx.S;
   srsReview(S, card.id, g);
   R.reviewed.push({ id: card.id, g });
-  const label = card.id.startsWith('v:') ? (VOCAB_BY_ID[card.id.slice(2)] || {}).en : card.id.startsWith('c:') ? (S.carnet.find(c => c.id === card.id.slice(2)) || {}).en : (IRR_BY_ID[card.id.slice(2)] || {}).inf;
+  const label = card.id.startsWith('p:') ? (EXPR_BY_ID[card.id.slice(2)] || {}).en : card.id.startsWith('v:') ? (VOCAB_BY_ID[card.id.slice(2)] || {}).en : card.id.startsWith('c:') ? (S.carnet.find(c => c.id === card.id.slice(2)) || {}).en : (IRR_BY_ID[card.id.slice(2)] || {}).inf;
   answer({ id: card.id, skill: 'grammar', prompt: 'Révision : ' + (label || 'élément retiré'), tags: ['revision'] }, g === 'ok', g === 'ok' ? 'su' : g === 'hard' ? 'hésitation' : 'pas su', 'à retenir');
   next();
 }
@@ -426,7 +501,7 @@ function pick(it, k) {
     else if (kk === k) o.classList.add('bad');
     if (it.audioOptions && !R.cur.textMode) o.innerHTML = `<b>${o.textContent}</b> ${esc(it.options[kk])}`;
   });
-  resolveItem(it, ok, it.options[k], it.options[it.answer], { chosen: k });
+  resolveItem(it, ok, k < 0 ? '(je ne sais pas)' : it.options[k], it.options[it.answer], k < 0 ? {} : { chosen: k });
 }
 
 /* Enregistre une réponse et met à jour les compteurs du jeu */
@@ -457,6 +532,12 @@ function answer(meta, ok, given, expected) {
   }
   if (meta.part && R.opts.mode !== 'placement' && !meta.textMode) recordToeic(S, meta.part, ok);
   R.results.push({ id: meta.id, ok, given, expected, skill, written: !!meta.written, tags: meta.tags || [], prompt: meta.prompt, explain: meta.explain, part: meta.part, tense: meta.tense, skipped: meta.skipped });
+  if (R.opts.track) {
+    const it = ITEMS[meta.id], c = R.cur;
+    const mode = meta.written ? 'ecrit' : !it || it.type === 'order' ? 'repete' : it.type === 'speak' ? (it.must && !it.immediat ? 'parle' : 'repete') : skill === 'listening' ? 'ecoute' : 'lecture';
+    R.suivi = R.opts.track.repondre(R.i, it, meta.id, { ok, mode: it && it.immediat ? 'repete' : mode, aide: !!(c.mot || c.indice || c.modele), ecoutes: c.ecoutes, passe: meta.skipped });
+    if (R.suivi.suite) R.cards.splice(R.i + 1, 0, R.suivi.suite);
+  }
   if (ok) { R.combo++; sfx(R.combo >= 3 ? 'combo' : 'ok'); } else { R.combo = 0; sfx('ko'); }
   const body = document.getElementById('runBody');
   if (body) { body.classList.remove('card-in', 'jolt'); void body.offsetWidth; if (!ok) body.classList.add('jolt'); }
@@ -497,15 +578,22 @@ function resolveItem(it, ok, given, expected, extra = {}) {
     const keep = document.getElementById('micKeep');
     if (keep) keep.hidden = true;
   }
-  answer({ id: it.id, skill: extra.written ? 'grammar' : it.skill, tags: it.tags, prompt: it.prompt + (it.text ? ' ' + it.text : '') + (it.question ? ' ' + it.question : ''), part: it.part, tense: it.tense, explain: it.explain, textMode: R.cur.textMode, skipped: extra.skipped, written: extra.written }, ok, given, expected);
+  const sansTexte = !!R.cur.texte || R.cur.textMode;
+  /* une réponse libre du parcours n’est pas recopiée dans la sauvegarde */
+  if (it.type === 'speak' && it.notion && !extra.skipped) given = '(réponse libre)';
+  answer({ id: it.id, skill: extra.written ? 'grammar' : it.skill, tags: it.tags, prompt: it.prompt + (it.text ? ' ' + it.text : '') + (it.question ? ' ' + it.question : ''), part: it.part, tense: it.tense, explain: it.explain, textMode: sansTexte, skipped: extra.skipped, written: extra.written }, ok, given, expected);
   let fb = `<div class="feedback ${ok ? 'ok' : 'ko'}" role="status"><h3>${ok ? icon('check') + ' Bonne réponse' : icon('x') + (extra.skipped ? ' Passé' : ' Pas tout à fait')}</h3>`;
   if (!ok && expected && it.type !== 'speak') fb += `<p>Réponse attendue : <b class="en">${esc(expected)}</b></p>`;
   if (it.explain) fb += `<p>${esc(it.explain)}</p>`;
   if (!ok && it.why && extra.chosen !== undefined && it.why[extra.chosen]) fb += `<p class="why">Pourquoi ta réponse ne marche pas : ${esc(it.why[extra.chosen])}</p>`;
-  if (it.type === 'listen' && !R.cur.textMode) fb += `<details><summary>Transcription</summary><pre class="passage">${esc(it.transcript)}</pre></details>`;
+  if (R.opts.track && it.suite) fb += sansTexte ? '' : `<p class="hint">Le texte viendra après la question suivante, sur le même message.</p>`;
+  else if (it.type === 'listen' && !R.cur.textMode) fb += `<details><summary>Transcription</summary><pre class="passage">${esc(it.transcript)}</pre></details>`;
   if (it.type === 'decode' || it.decode) fb += `<button class="mini" data-act="decode" data-id="${it.decode}">${icon('eye', 16)} Voir la phrase décodée</button>`;
   if (it.tense && !ok && !R.opts.noHelp) fb += ` <button class="mini" data-act="tense" data-id="${it.tense}">Revoir la fiche ${esc(TENSE_BY_ID[it.tense] ? TENSE_BY_ID[it.tense].name : '')}</button>`;
   if (extra.html) fb += extra.html;
+  if (R.suivi && R.suivi.suite) fb += `<p class="hint">On réessaie juste après, avec une autre question.</p>`;
+  if (R.suivi && R.suivi.aide) fb += `<p class="hint">${R.suivi.aide === 'plus' ? 'La prochaine fois, un exemple plus simple t’attend.' : 'Deux réussites sans indice, deux jours différents : l’aide diminue.'}</p>`;
+  R.suivi = null;
   fb += `</div>`;
   document.getElementById('fb').innerHTML = fb;
   const isLast = R.i >= R.cards.length - 1;
@@ -587,8 +675,16 @@ function evaluateSpeech(it, text, written) {
   if (it.mode === 'repeat') {
     const m = wordMatch(text, it.target);
     ok = m.ratio >= 0.8;
+    if (!ok && !written && it.notion && !R.cur.sur) return confirmer(text);
     html += `<p>Mots retrouvés : ${Math.round(m.ratio * 100)} %${m.missing.length ? ' · manquants : <b class="en">' + esc(m.missing.join(', ')) + '</b>' : ''}</p>`;
     html += written ? `<p class="hint">Mode écrit : la prononciation n’est pas évaluée.</p>` : `<p class="hint">C’est la reconnaissance vocale ${R.cur.byServer ? 'd’ElevenLabs' : 'du navigateur'} : elle vérifie les mots compris, elle n’analyse pas ton accent.</p>`;
+  } else if (it.must) {
+    const v = evalLibre(it, text);
+    ok = v.ok;
+    if (!ok && !written && !R.cur.sur) return confirmer(text);
+    if (!ok) html += `<p>Un point à corriger : ${esc(v.tip)}</p>`;
+    else if (v.court && !it.immediat) html += `<p>C’est juste. Pour t’entraîner, essaie aussi en phrase complète.</p>`;
+    html += `<p>${ok ? 'Autre façon de le dire' : 'Exemple'} : <b class="en">${esc(it.model)}</b> <button class="mini" data-act="sayText" data-t="${esc(it.model)}">${icon('speaker', 14)}</button></p>`;
   } else {
     const plain = text.toLowerCase().replace(/[‘’]/g, "'");
     const res = (it.checks || []).map(([re, label]) => [new RegExp(re, 'i').test(plain) || new RegExp(re, 'i').test(normalize(text)), label]);
@@ -598,6 +694,20 @@ function evaluateSpeech(it, text, written) {
     html += `<p class="hint">La vérification automatique se limite aux éléments ci-dessus : elle ne juge ni l’accent ni toutes les fautes possibles. Compare avec l’exemple.</p>`;
   }
   resolveItem(it, ok, text, it.target || it.model, { html, written });
+}
+
+/* La machine a peut-être mal entendu : le joueur confirme avant que la réponse compte. */
+function confirmer(text) {
+  R.cur.heard = text;
+  document.getElementById('fb').innerHTML = `<div class="feedback" role="status"><h3>As-tu bien dit ça ?</h3><p class="en">« ${esc(text)} »</p>
+    <div class="grade pc-sur"><button class="btn ghost" data-act="heardNo">Non, réessayer</button><button class="btn primary" data-act="heardYes">Oui, corriger</button></div></div>`;
+  document.getElementById('fb').scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+}
+/* Parcours interrompu : le temps et l’XP de ce passage restent dans la journée */
+function compterTemps() {
+  const S = ctx.S, d = today(), day = S.days[d] || (S.days[d] = { mins: 0, xp: 0, done: false });
+  day.mins += Math.round((Date.now() - R.t0) / 60000);
+  day.xp += S.xp - R.xp0;
 }
 
 /* ---------- Fin et bilan ---------- */
@@ -664,12 +774,15 @@ function bilanHTML(s, info, lvl) {
       ${lvl.level > R.lvl0 ? `<p class="levelup">${icon('star', 18)} Niveau ${lvl.level} atteint !</p>` : ''}
       ${(info.rewards || []).map(r => `<p class="reward">${icon('star', 16)} ${esc(r)}</p>`).join('')}
     </section>
+    ${info.points ? `<section class="card pc-points">${info.points.map(([l, t]) => `<div><small>${esc(l)}</small><p>${esc(t)}</p></div>`).join('')}</section>` : ''}
+    ${info.court ? '<details class="pc-detail"><summary>Voir le détail</summary>' : ''}
     ${Object.keys(parts).length ? `<section class="card"><h3>Résultats par partie TOEIC</h3>${Object.entries(parts).map(([p, [a, b]]) => `<div class="row"><span>${esc(PARTS[p].name)}</span><b>${a}/${b}</b></div>`).join('')}
       ${s.reason === 'time' ? `<p class="hint">Temps écoulé : ${pl(s.results.filter(r => r.unanswered).length, 'question')} sans réponse.</p>` : `<p class="hint">Temps utilisé : ${Math.floor(s.seconds / 60)} min ${s.seconds % 60} s.</p>`}
       <p class="hint">Ce mini-test est un entraînement : il ne donne pas de score TOEIC officiel.</p></section>` : ''}
     ${Object.keys(bySkill).length ? `<section class="card"><h3>Compétences travaillées</h3>${Object.entries(bySkill).map(([k, [a, b]]) => `<div class="row"><span>${esc(SKILL_LABEL[k] || k)}</span><b>${a}/${b}</b></div>`).join('')}</section>` : ''}
-    ${errors.length ? `<section class="card"><h3>Erreurs à corriger</h3>${errors.map(e => `<div class="err"><p>${esc(e.prompt)}</p><p>Ta réponse : <span class="ko-t">${esc(e.given)}</span></p>${e.expected ? `<p>Attendu : <b class="en">${esc(e.expected)}</b></p>` : ''}${e.explain ? `<p class="muted">${esc(e.explain)}</p>` : ''}${e.tense ? `<button class="mini" data-act="tense" data-id="${e.tense}">Revoir la fiche</button>` : ''}</div>`).join('')}</section>` : `<section class="card"><p>${skipped ? 'Tu peux reprendre l’oral à ton rythme.' : 'Aucune erreur. Bravo.'}</p></section>`}
+    ${errors.length ? `<section class="card"><h3>Erreurs à corriger</h3>${errors.map(e => `<div class="err"><p>${esc(e.prompt)}</p>${e.given ? `<p>Ta réponse : <span class="ko-t">${esc(e.given)}</span></p>` : ''}${e.expected ? `<p>Attendu : <b class="en">${esc(e.expected)}</b></p>` : ''}${e.explain ? `<p class="muted">${esc(e.explain)}</p>` : ''}${e.tense ? `<button class="mini" data-act="tense" data-id="${e.tense}">Revoir la fiche</button>` : ''}</div>`).join('')}</section>` : `<section class="card"><p>${skipped ? 'Tu peux reprendre l’oral à ton rythme.' : 'Aucune erreur. Bravo.'}</p></section>`}
     ${words.length ? `<section class="card"><h3>Mots à revoir</h3><p class="en">${esc([...new Set(words)].join(' · '))}</p><p class="hint">Ils reviendront dans tes révisions au bon moment.</p></section>` : ''}
+    ${info.court ? '</details>' : ''}
     ${info.next ? `<section class="card next"><h3>Prochaine mission conseillée</h3><p>${esc(info.next.label)}</p><button class="btn primary" data-act="go" data-r="${esc(info.next.route)}">Y aller</button></section>` : ''}
   </main>
   <footer class="run-foot">
