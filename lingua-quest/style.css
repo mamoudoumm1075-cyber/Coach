@@ -773,3 +773,28 @@ ul.reqs .tag { font-size: .68rem; padding: 1px 6px; border-radius: 6px; backgrou
   .talk-location {padding:14px}
   .talk-head {padding-inline:11px;gap:8px}
 }
+
+/* ---------- Parcours personnel ---------- */
+.pc-link { justify-content: flex-start; }
+.pc-link small { margin-left: auto; color: var(--muted); font-weight: 600; }
+.home-stage .pc-link { background: rgba(20,17,32,.72); border-color: rgba(168,148,255,.3); color: #F8F4EF; }
+.home-stage .pc-link small { color: #FFD166; }
+.pc-days { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 6px; }
+.pc-days li { display: flex; align-items: center; justify-content: center; min-height: 36px; border-radius: 12px; background: var(--surface-2); color: var(--muted); font-weight: 700; }
+.pc-days li.done { background: var(--green-soft); color: var(--green-t); }
+.pc-days li.on { background: var(--violet); color: #fff; }
+.pc-bloc h2 { display: flex; align-items: center; gap: 8px; font-size: 1.2rem; }
+.pc-bloc .card-head { align-items: center; gap: 8px; }
+.pc-bloc .chip { flex: none; }
+.pc-bloc.done { border-color: rgba(46,204,113,.5); }
+.pc-notion { display: flex; flex-direction: column; gap: 4px; padding: 8px 0; border-top: 1px solid var(--line); }
+.pc-stats { display: flex; flex-wrap: wrap; gap: 4px 14px; font-size: .9rem; }
+.pc-aides { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.pc-aides p, .pc-aides pre { flex: 1 1 100%; margin: 0; }
+.pc-qui { display: flex; align-items: center; gap: 10px; }
+.pc-sur { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.pc-points small { color: var(--gold); font-weight: 700; }
+.pc-points p { margin: 0; }
+.pc-detail > summary { cursor: pointer; min-height: 44px; display: flex; align-items: center; color: var(--violet-t); font-weight: 600; }
+.pc-detail[open] { display: flex; flex-direction: column; gap: 14px; }
+p.example { display: block; }

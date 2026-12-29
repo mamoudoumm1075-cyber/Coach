@@ -18,6 +18,7 @@ L’appli fonctionne ensuite hors ligne. Elle a sa propre mémoire : avant de ch
 |---|---|
 | `data/` | Contenu pédagogique : Codex (`codex.js`), 9 fiches de temps (`tenses.js`), entraînement TOEIC (`toeic.js`), monde, quêtes, dialogues, boss, évaluation et objets (`world.js`). |
 | `js/logic.js` | Règles du jeu sans interface : XP, niveaux, maîtrise, révision espacée, série avec joker, difficulté adaptative, comparaison des réponses. |
+| `js/parcours.js`, `data/parcours.js` | Mon parcours : deux semaines de sept journées, en deux blocs, reprise exacte, aide ajustée. |
 | `js/content.js` | Assemble les quêtes, la session du jour, les boss et les révisions. |
 | `js/play.js` | Moteur de jeu : dialogues, exercices, oral, boss, chronomètre, bilan. |
 | `js/codexview.js` | Codex (page et panneau ouvert par-dessus un exercice). |
@@ -38,6 +39,8 @@ cd lingua-quest
 npm test                                   # règles du jeu, contenu, serveur voix (40 tests)
 npm install                                # Playwright 1.63.0 (puis npx playwright install chromium si besoin)
 python3 -m http.server 8765 &              # puis :
+node tests/parcours.cjs                    # parcours personnel : reprise, transports sans micro, réponses libres
+node tests/semaine2.cjs                    # semaine 2 du parcours, jouée en entier
 node tests/e2e.cjs                         # parcours complet en taille téléphone, captures dans .captures/
 node tests/audit.cjs                       # sauvegarde abîmée, campagne des 6 chapitres, interruptions, export/import
 node tests/horsligne.cjs                   # service worker : fichiers en cache, appli jouable sans réseau

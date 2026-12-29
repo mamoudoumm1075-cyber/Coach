@@ -7,7 +7,9 @@
    Réglages facultatifs (type « Text ») :
      DAILY_CHARS   caractères de voix par jour (défaut 4000)
      DAILY_STT     transcriptions du micro par jour (défaut 80)
-     VOICE_A, VOICE_B, TTS_MODEL, STT_MODEL
+     VOICE_A, VOICE_B, TTS_MODEL
+     STT_BEST      modèle de transcription essayé en premier (défaut scribe_v3)
+     STT_MODEL     modèle de secours (défaut scribe_v2)
    Plafond par jour : il faut lier un espace KV nommé LQ_KV (sans lui, pas de plafond quotidien,
    seulement la limite de crédits réglée sur la clé ElevenLabs). */
 
@@ -89,16 +91,39 @@ async function stt(req, env) {
   if ((await used(env, 'stt')) >= limit) return json({ error: 'limite' }, 429);
 
   const ext = type.includes('mp4') ? 'mp4' : type.includes('ogg') ? 'ogg' : type.includes('wav') ? 'wav' : 'webm';
-  const form = new FormData();
-  form.append('model_id', env.STT_MODEL || 'scribe_v2');
-  form.append('language_code', 'en');
-  form.append('tag_audio_events', 'false');
-  form.append('file', new Blob([audio], { type }), 'reponse.' + ext);
-  const r = await fetch(`${API}/speech-to-text`, { method: 'POST', headers: { 'xi-api-key': env.ELEVENLABS_API_KEY }, body: form });
-  if (!r.ok) return json({ error: 'elevenlabs', status: r.status }, r.status === 429 ? 429 : 502);
-  const out = await r.json();
-  await add(env, 'stt', 1);
-  return json({ text: String(out.text || '').trim() });
+  const terms = keyterms(new URL(req.url).searchParams.get('mots'));
+  const ask = (model, hints) => {
+    const form = new FormData();
+    form.append('model_id', model);
+    form.append('language_code', 'en');
+    form.append('tag_audio_events', 'false');
+    if (hints.length) {
+      form.append('no_verbatim', 'true');
+      for (const t of hints) form.append('keyterms', t);
+    }
+    form.append('file', new Blob([audio], { type }), 'reponse.' + ext);
+    return fetch(`${API}/speech-to-text`, { method: 'POST', headers: { 'xi-api-key': env.ELEVENLABS_API_KEY }, body: form });
+  };
+  /* Le modèle le plus récent d’abord. S’il est refusé (offre, retrait, option), on retombe sur le réglage sûr. */
+  const safe = env.STT_MODEL || 'scribe_v2';
+  let r;
+  for (const [model, hints] of [[env.STT_BEST || 'scribe_v3', terms], [safe, terms], [safe, []]]) {
+    r = await ask(model, hints);
+    if (r.ok) {
+      const out = await r.json();
+      await add(env, 'stt', 1);
+      console.log(JSON.stringify({ transcription: model, mots: hints.length })); /* jamais le texte dit */
+      return json({ text: String(out.text || '').trim() });
+    }
+    if (![400, 403, 404, 422].includes(r.status)) break;
+  }
+  return json({ error: 'elevenlabs', status: r.status }, r.status === 429 ? 429 : 502);
+}
+
+/* Mots attendus dans la scène (« a|b|c ») : 60 au plus, 5 mots et 50 caractères chacun, sans signe interdit */
+function keyterms(raw) {
+  return [...new Set(String(raw || '').slice(0, 1500).split('|').map(t => t.replace(/[^A-Za-z0-9 '’£-]/g, '').replace(/\s+/g, ' ').trim()))]
+    .filter(t => t && t.length <= 50 && t.split(' ').length <= 5).slice(0, 60);
 }
 
 export default {

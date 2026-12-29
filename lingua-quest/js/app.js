@@ -1,6 +1,7 @@
 /* Lingua Quest : état, sauvegarde, navigation et écrans. */
 import { conversationLink, conversationHTML, mountConversation } from './conversation.js';
 import { ctx } from './ctx.js';
+import { parcoursHTML, parcoursLink, lancerBloc } from './parcours.js';
 import * as L from './logic.js';
 import { esc, icon, heroMedal, heroPortrait, bar, toast, pl, gauge, watchSound } from './ui.js';
 import { startRun, isRunning, currentCard } from './play.js';
@@ -404,7 +405,7 @@ function tagLabel(t) {
 function tagLink(t) { return TENSE_BY_ID[t] ? `#/tense/${t}` : /^toeic/.test(t) ? '#/toeic' : t === 'metier' ? '#/metier' : '#/review'; }
 
 /* ---------- Écrans ---------- */
-const V = { conversation: conversationHTML };
+const V = { conversation: conversationHTML, parcours: parcoursHTML };
 let unmountConversation;
 
 V.welcome = () => `<section class="screen title-screen">
@@ -548,6 +549,7 @@ V.home = () => {
         ${chapterProgressHTML(s, ch)}
       </a>
       <a class="btn primary big glow continue" href="#/${esc(nm.route)}">${icon('play', 18)} CONTINUER L’AVENTURE</a>
+      ${parcoursLink(s)}
       <nav class="quick" aria-label="Accès rapides">${quick.map(([r, ic, l]) => `<a href="#/${r}">${icon(ic, 22)}<span>${l}</span></a>`).join('')}</nav>
     </div>
   </section>
@@ -1029,7 +1031,7 @@ V.profile = () => {
 /* ---------- Routeur ---------- */
 const NAV = [['home', 'home', 'Accueil'], ['world', 'map', 'Monde'], ['learn', 'learn', 'Apprendre'], ['codex', 'codex', 'Codex'], ['hero', 'user', 'Héros']];
 const FULL = ['conversation', 'welcome', 'create', 'home', 'world', 'chapter', 'hero'];
-const NAV_OF = { chapter: 'world', quests: 'learn', academy: 'learn', tense: 'learn', skills: 'learn', stats: 'learn', toeic: 'learn', oral: 'learn', review: 'learn', carnet: 'learn', metier: 'learn', progres: 'learn', arene: 'learn', inventory: 'hero', appearance: 'hero', profile: 'hero', dialogues: 'home' };
+const NAV_OF = { parcours: 'home', chapter: 'world', quests: 'learn', academy: 'learn', tense: 'learn', skills: 'learn', stats: 'learn', toeic: 'learn', oral: 'learn', review: 'learn', carnet: 'learn', metier: 'learn', progres: 'learn', arene: 'learn', inventory: 'hero', appearance: 'hero', profile: 'hero', dialogues: 'home' };
 function parse() {
   const parts = location.hash.replace(/^#\/?/, '').split('/');
   return { name: parts[0] || '', arg: parts[1] };
@@ -1086,6 +1088,7 @@ function onAction(act, b) {
     case 'placementSkip': s.placement = { d: L.today(), areas: {}, pct: null, rec: 1, skipped: true }; s.difficulty = 1; save(); return ctx.go('home');
     case 'setDiff': s.difficulty = +b.dataset.v; s.recent = []; save(); return render();
     case 'daily': return runDaily();
+    case 'parcours': return lancerBloc(b.dataset.k);
     case 'quest': { const q = C.questById(s, b.dataset.id); if (q) runQuest(q); return; }
     case 'boss': { const ch = CHAPTERS.find(c => c.n === +b.dataset.n); if (ch) runBoss(ch); return; }
     case 'tensePractice': { const t = TENSE_BY_ID[b.dataset.id]; return simpleRun(C.masteryCards(t).concat([]), 'Entraînement · ' + t.name, 'practice'); }

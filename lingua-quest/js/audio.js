@@ -265,12 +265,12 @@ function micError(e) {
   return new Error('mic-busy');
 }
 
-export function listen({ lang = 'en-US', maxMs = 45000, onPhase = () => {}, enough = () => false } = {}) {
+export function listen({ lang = 'en-US', maxMs = 45000, onPhase = () => {}, enough = () => false, terms = [] } = {}) {
   const srv = micByServer() ? server : null;
   if (srv) sttReason = '';
   return withMic(async task => {
     if (srv) {
-      try { return await record(task, srv, maxMs, onPhase); }
+      try { return await record(task, srv, maxMs, onPhase, terms); }
       catch (e) {
         check(task);
         if (SERVER_ERRORS[e.message] || ['format', 'taille'].includes(e.message)) {
@@ -533,11 +533,11 @@ async function capture(task, maxMs, onPhase, autoEnd) {
   return blob;
 }
 
-async function record(task, srv, maxMs, onPhase) {
+async function record(task, srv, maxMs, onPhase, terms) {
   const blob = await capture(task, maxMs, onPhase, true);
   check(task);
   onPhase('transcription');
-  const r = await call(srv, '/stt', { method: 'POST', headers: { 'Content-Type': blob.type.split(';')[0] }, body: blob }, 40000);
+  const r = await call(srv, '/stt' + (terms.length ? '?mots=' + encodeURIComponent(terms.join('|')) : ''), { method: 'POST', headers: { 'Content-Type': blob.type.split(';')[0] }, body: blob }, 40000);
   const { text } = await r.json();
   check(task);
   if (!text?.trim()) throw new Error('no-speech');

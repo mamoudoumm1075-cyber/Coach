@@ -130,6 +130,9 @@ export function sanitize(o) {
     s.souvenirs = {};
     for (const id of ['cafe','gare','chantier','fournisseur','reunion']) if (o.souvenirs?.[id] === true) s.souvenirs[id] = true;
   }
+  /* parcours personnel (facultatif) : illisible, il est retiré sans toucher au reste */
+  const pc = cleanParcours(o.parcours);
+  if (pc) s.parcours = pc; else delete s.parcours;
   const sk = isObj(o.skins) ? o.skins : {};
   const owned = ['recrue', ...(Array.isArray(sk.owned) ? sk.owned.filter(x => typeof x === 'string' && x !== 'recrue') : [])];
   s.skins = { owned: [...new Set(owned)], equipped: owned.includes(sk.equipped) ? sk.equipped : 'recrue' };
@@ -140,6 +143,27 @@ export function sanitize(o) {
   s.difficulty = Math.min(3, Math.max(1, num(s.difficulty, 1)));
   s.v = STATE_VERSION;
   return s;
+}
+
+const PC_MODES = ['ecoute', 'lecture', 'parle', 'ecrit', 'repete'];
+function cleanParcours(p) {
+  if (!isObj(p) || !Number.isInteger(p.jour) || p.jour < 1 || p.jour > 9999) return null;
+  const txt = (x, n = 60) => typeof x === 'string' && x.length <= n;
+  const entier = (x, max) => Math.min(max, Math.max(0, Math.floor(num(x))));
+  const paire = v => { const n = Array.isArray(v) ? entier(v[0], 1e6) : 0; return [n, Array.isArray(v) ? entier(v[1], n) : 0]; };
+  const blocs = {};
+  for (const k of ['t', 'm']) {
+    const b = isObj(p.blocs) ? p.blocs[k] : null;
+    if (!isObj(b) || !Array.isArray(b.cartes) || !b.cartes.length || b.cartes.length > 40 || !b.cartes.every(c => txt(c, 80))) continue;
+    const c = isObj(b.cur) ? b.cur : null;
+    blocs[k] = {
+      cartes: b.cartes.slice(), i: entier(b.i, b.cartes.length), fini: b.fini === true, lu: txt(b.lu) ? b.lu : '',
+      cur: c ? { ordre: Array.isArray(c.ordre) ? c.ordre.filter(Number.isInteger).slice(0, 24) : [], ecoutes: entier(c.ecoutes, 999), texte: !!c.texte, mot: !!c.mot, indice: !!c.indice, modele: !!c.modele } : null,
+      res: (Array.isArray(b.res) ? b.res : []).filter(r => isObj(r) && txt(r.id, 80)).slice(0, 40).map(r => ({ id: r.id, ok: !!r.ok, m: PC_MODES.includes(r.m) ? r.m : 'repete', a: !!r.a, ...(num(r.e) > 0 ? { e: entier(r.e, 999) } : {}), ...(r.p ? { p: true } : {}) }))
+    };
+  }
+  const notions = cleanMap(p.notions, v => (isObj(v) ? { ...Object.fromEntries(PC_MODES.map(m => [m, paire(v[m])])), aide: entier(num(v.aide, 1), 2), ko: entier(v.ko, 1), jours: (Array.isArray(v.jours) ? v.jours : []).filter(isDay).slice(-2) } : null));
+  return { jour: p.jour, fini: isDay(p.fini) ? p.fini : null, blocs, notions };
 }
 
 /* Stockage plein : allège le détail de l’historique (anciennes erreurs, détail des vieux tests).

@@ -1,10 +1,10 @@
 /* Lingua Quest hors ligne. Réseau d’abord (pour recevoir les mises à jour), cache si hors ligne.
    Change VERSION à chaque mise à jour des fichiers. Ne touche qu’aux caches « lingua-quest- ». */
-const VERSION = 'lingua-quest-v20';
+const VERSION = 'lingua-quest-v24';
 const FILES = [
   './', 'index.html', 'style.css', 'manifest.webmanifest', 'icon.svg', 'icon-192.png', 'icon-512.png',
-  'js/app.js', 'js/logic.js', 'js/ctx.js', 'js/ui.js', 'js/audio.js', 'js/content.js', 'js/play.js', 'js/codexview.js', 'js/conversation.js',
-  'data/codex.js', 'data/tenses.js', 'data/toeic.js', 'data/world.js', 'data/conversations.js',
+  'js/app.js', 'js/logic.js', 'js/ctx.js', 'js/ui.js', 'js/audio.js', 'js/content.js', 'js/play.js', 'js/codexview.js', 'js/conversation.js', 'js/parcours.js',
+  'data/codex.js', 'data/tenses.js', 'data/toeic.js', 'data/world.js', 'data/conversations.js', 'data/parcours.js',
   'sons/son-juste.mp3', 'sons/son-faux.mp3', 'sons/son-combo.mp3', 'sons/son-victoire.mp3', 'sons/son-temps.mp3', 'sons/son-micro.mp3',
   'img/photo-banc.webp', 'img/photo-filtre.webp', 'img/photo-fleurs.webp',
   'img/photo-four.webp', 'img/photo-livres.webp', 'img/photo-mesure.webp',

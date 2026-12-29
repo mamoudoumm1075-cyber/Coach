@@ -3,9 +3,12 @@ import { TENSES, TENSE_ITEMS, TENSE_BY_ID } from '../data/tenses.js';
 import { TOEIC, PART_IDS, PARTS } from '../data/toeic.js';
 import { WORLD_ITEMS, CHAPTERS, CLASS_QUESTS, PLACEMENT } from '../data/world.js';
 import { VOCAB, VOCAB_BY_ID, IRREGULAR, PREP_ITEMS } from '../data/codex.js';
+import { PARCOURS_ITEMS, EXPR_BY_ID } from '../data/parcours.js';
 import { shuffle, srsDue, srsAdd, weakestPart, chapterUnlocked, today, weakNotions, notionStats, partQuota } from './logic.js';
 
-export const ITEMS = Object.fromEntries([...TENSE_ITEMS, ...TOEIC, ...WORLD_ITEMS, ...PLACEMENT].map(i => [i.id, i]));
+export const ITEMS = Object.fromEntries([...TENSE_ITEMS, ...TOEIC, ...WORLD_ITEMS, ...PLACEMENT, ...PARCOURS_ITEMS].map(i => [i.id, i]));
+/* une seule référence par image : le fichier autonome les incorpore */
+export const SCENES = { lanternes: 'img/scene-lanternes.webp', studio: 'img/scene-studio.webp' };
 export const TOEIC_COUNT = TOEIC.length;
 export const IRR_BY_ID = Object.fromEntries(IRREGULAR.map(r => [r.id, r]));
 
@@ -58,7 +61,7 @@ export function notionKeys(meta) {
   if (PREP_SET.has(id)) k.add('prepositions');
   if (tags.includes('traduction')) k.add('traduction');
   if (tags.includes('metier')) k.add('metier');
-  if (id.startsWith('v:') || id.startsWith('c:')) k.add('vocabulaire');
+  if (id.startsWith('v:') || id.startsWith('c:') || id.startsWith('p:')) k.add('vocabulaire');
   if (id.startsWith('i:')) k.add('irreguliers');
   if (id.startsWith('dlg-')) k.add('dialogues');
   if (meta.skill === 'speaking') k.add('oral');
@@ -199,7 +202,7 @@ export function questCards(S, quest) {
 /* Une révision n’est proposée que si l’élément existe encore (mot, verbe ou entrée du carnet) */
 export function srsKnown(S, id) {
   const k = id.slice(2);
-  return id.startsWith('v:') ? !!VOCAB_BY_ID[k] : id.startsWith('i:') ? !!IRR_BY_ID[k] : id.startsWith('c:') ? S.carnet.some(c => c.id === k) : id.startsWith('q:') ? !!ITEMS[k] : false;
+  return id.startsWith('v:') ? !!VOCAB_BY_ID[k] : id.startsWith('i:') ? !!IRR_BY_ID[k] : id.startsWith('c:') ? S.carnet.some(c => c.id === k) : id.startsWith('q:') ? !!ITEMS[k] : id.startsWith('p:') ? !!EXPR_BY_ID[k] : false;
 }
 export function recallCards(S, max = 5, min = 3) {
   const all = srsDue(S, today()).filter(id => srsKnown(S, id));
@@ -219,11 +222,11 @@ export function recallCards(S, max = 5, min = 3) {
 export function dailyCards(S) {
   const review = recallCards(S, 5, 3);
   const fresh = review.every(c => c.kind === 'learn');
-  const cards = [{ kind: 'stage', art: 'img/scene-lanternes.webp', title: fresh ? 'Premiers mots' : 'Réactivation', mins: 2,
+  const cards = [{ kind: 'stage', art: SCENES.lanternes, title: fresh ? 'Premiers mots' : 'Réactivation', mins: 2,
     text: fresh ? 'Découvre ces mots et écoute chaque exemple.' : 'Retrouve le sens de mots déjà vus, puis vérifie ta réponse.' }, ...review];
   cards.push({ kind: 'stage', art: 'img/scene-tour.webp', title: 'Donjon du TOEIC', mins: 7, text: 'Écoute et lecture au format TOEIC, en alternance. Une question par partie, pour travailler les sept formats.' });
   for (const it of toeicItems(S, PART_IDS, 7, review.map(c => c.item).filter(Boolean))) cards.push({ kind: 'item', item: it });
-  cards.push({ kind: 'stage', art: 'img/scene-studio.webp', title: 'Épreuve orale', mins: 8, text: 'Écoute, répète, puis réponds avec tes propres mots.' });
+  cards.push({ kind: 'stage', art: SCENES.studio, title: 'Épreuve orale', mins: 8, text: 'Écoute, répète, puis réponds avec tes propres mots.' });
   for (const it of oralItems(S, 4)) cards.push({ kind: 'item', item: it });
   return cards;
 }

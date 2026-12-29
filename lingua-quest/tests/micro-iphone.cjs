@@ -8,7 +8,7 @@ const BASE = process.env.BASE || 'http://localhost:8765/';
   try {
     const p = await b.newPage({viewport:{width:390,height:844},isMobile:true,hasTouch:true,serviceWorkers:'block'});
     p.setDefaultTimeout(7500);
-    const errors = [], sent = [];
+    const errors = [], sent = [], hints = [];
     p.on('pageerror', e => errors.push(e.message));
     let refusal = null;
     await p.route('**/*', route => {
@@ -17,6 +17,7 @@ const BASE = process.env.BASE || 'http://localhost:8765/';
       if (url.pathname === '/stt') {
         if (refusal) return route.fulfill({ status:502, json:refusal });
         sent.push(route.request().postDataBuffer()?.length);
+        hints.push(url.searchParams.get('mots'));
         return route.fulfill({ json:{text:'I usually wake up early. I run. I go to work.'} });
       }
       return route.continue();
@@ -167,6 +168,9 @@ const BASE = process.env.BASE || 'http://localhost:8765/';
     await ask();
     await p.waitForFunction(()=>document.querySelector('#talk-answer').value.startsWith('I usually'));
     assert.equal(sent.length,before+1);
+    /* Le vocabulaire de la scène aide la conversation, jamais l’exercice de prononciation. */
+    assert.equal(hints[0],null);
+    assert.ok(hints.at(-1).split('|').includes('apple juice'));
     console.log('ok · pauses au milieu de la phrase : rien n’est coupé, avec ou sans serveur');
     /* Transcription refusée par ElevenLabs : vraie raison affichée, voix conservées, raison rappelée au second essai. */
     await p.goto(BASE+'#/conversation/cafe');

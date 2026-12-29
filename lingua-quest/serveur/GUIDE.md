@@ -57,7 +57,7 @@ Les phrases déjà entendues sont gardées en mémoire (par Cloudflare et par to
 | Code secret refusé | Le code tapé n’est pas identique à `ACCESS_CODE`. |
 | Le serveur n’a pas ses secrets | Un des deux secrets manque, ou le Worker n’a pas été redéployé. |
 | ElevenLabs a refusé la demande | Clé incorrecte, permission manquante, ou plus de crédits. |
-| Les voix marchent, mais « Parler » échoue avec un code 400, 404 ou 422 | Modèle de transcription retiré. Ajoute la variable de type Text `STT_MODEL` avec la valeur `scribe_v2`, puis **Deploy**. |
+| Les voix marchent, mais « Parler » échoue avec un code 400, 404 ou 422 | Modèle de transcription retiré. Recopie le dernier `worker.js`, ou ajoute la variable de type Text `STT_MODEL` avec la valeur `scribe_v2`, puis **Deploy**. |
 | Code 401 ou 403 sur le micro | Active **Speech to Text** sur la clé ElevenLabs. |
 | Serveur injoignable | Adresse mal copiée, ou pas d’internet. |
 
